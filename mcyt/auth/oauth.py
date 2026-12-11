@@ -18,6 +18,7 @@ SCOPES_BASE = [
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
 SCOPE_MONETARY = "https://www.googleapis.com/auth/yt-analytics-monetary.readonly"
+SCOPE_MEMBERS = "https://www.googleapis.com/auth/youtube.channel-memberships.creator"
 
 
 def project_id() -> str:
@@ -32,11 +33,11 @@ def project_id() -> str:
     return (raw.get("installed") or raw.get("web") or {}).get("client_id", "unknown")
 
 
-def sign_in(alias: str, *, monetary: bool = False, open_browser: bool = True) -> Account:
+def sign_in(alias: str, *, monetary: bool = False, members: bool = False, open_browser: bool = True) -> Account:
     """Open the browser, let the user pick the channel, save the token, return the account."""
     alias = validate_alias(alias)
     project_id()  # clear error if the client secret is missing
-    scopes = SCOPES_BASE + ([SCOPE_MONETARY] if monetary else [])
+    scopes = SCOPES_BASE + ([SCOPE_MONETARY] if monetary else []) + ([SCOPE_MEMBERS] if members else [])
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path()), scopes=scopes)
     creds = flow.run_local_server(
         port=0,

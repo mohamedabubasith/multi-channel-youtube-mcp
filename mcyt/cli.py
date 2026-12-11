@@ -18,7 +18,9 @@ def _serve(args: argparse.Namespace) -> None:
     if args.transport == "stdio":
         server.run("stdio")
     else:
-        server.run("streamable-http", host=args.host, port=args.port)
+        from .http import serve
+
+        serve(server, args.host, args.port)
 
 
 def _serve_parser(p: argparse.ArgumentParser) -> None:
@@ -45,6 +47,7 @@ def main() -> None:
     a = auth.add_parser("add", help="Sign in a channel in the browser and save it under an alias")
     a.add_argument("alias")
     a.add_argument("--revenue", action="store_true", help="Also allow revenue (monetary) analytics")
+    a.add_argument("--members", action="store_true", help="Also allow reading channel members (memberships)")
     a.add_argument("--no-browser", action="store_true", help="Print the sign-in link instead of opening it")
     auth.add_parser("list", help="List added channels")
     r = auth.add_parser("remove", help="Forget a channel and delete its saved login")
@@ -55,11 +58,13 @@ def main() -> None:
     t = sub.add_parser("tools", help="List the tools a given setup exposes")
     t.add_argument("--toolsets")
     t.add_argument("--read-only", action="store_true")
+    ab = sub.add_parser("ab", help="A/B tests").add_subparsers(dest="action", required=True)
+    ab.add_parser("tick", help="Rotate tests whose window is over (run hourly from cron)")
     _serve_parser(sub.add_parser("serve", help="Run the MCP server (same as multi-channel-youtube-mcp)"))
 
     args = p.parse_args()
     try:
-        {"auth": _auth, "doctor": _doctor, "quota": _quota, "tools": _tools, "serve": _serve}[args.cmd](args)
+        {"auth": _auth, "ab": _ab, "doctor": _doctor, "quota": _quota, "tools": _tools, "serve": _serve}[args.cmd](args)
     except Exception as e:  # noqa: BLE001 - CLI shows one clear line, not a traceback
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
@@ -71,7 +76,7 @@ def _auth(args: argparse.Namespace) -> None:
     if args.action == "add":
         from .auth.oauth import sign_in
 
-        acc = sign_in(args.alias, monetary=args.revenue, open_browser=not args.no_browser)
+        acc = sign_in(args.alias, monetary=args.revenue, members=args.members, open_browser=not args.no_browser)
         print(f"Added '{acc.alias}': {acc.title} ({acc.channel_id})")
     elif args.action == "list":
         accs = load_accounts()
@@ -82,6 +87,17 @@ def _auth(args: argparse.Namespace) -> None:
     else:
         alias = validate_alias(args.alias)
         print(f"Removed '{alias}'." if remove_account(alias) else f"No channel named '{alias}'.")
+
+
+def _ab(_: argparse.Namespace) -> None:
+    import asyncio
+
+    from .server import build_server
+    from .tools.abtest import tick
+
+    build_server(load_settings())  # sets the runtime limits
+    for line in asyncio.run(tick()) or ["Nothing to do."]:
+        print(line)
 
 
 def _doctor(_: argparse.Namespace) -> None:

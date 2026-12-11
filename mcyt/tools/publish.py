@@ -12,6 +12,7 @@ from googleapiclient.http import MediaFileUpload
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
+from .. import notify
 from ..auth.clients import call, prepare
 from ..auth.store import resolve
 from ..errors import YtError, from_http_error
@@ -226,6 +227,11 @@ async def yt_video_upload(
             added = True
         except YtError as e:
             warnings.append(f"Video uploaded, but adding it to the playlist failed: {e}")
+    when = f", goes public {publish_at}" if publish_at else ""
+    await notify.send("video.uploaded", acc.alias, f"Uploaded to {acc.title}: {title} ({privacy}{when})\n"
+                      f"https://www.youtube.com/watch?v={vid}",
+                      {"video_id": vid, "title": title, "privacy": privacy, "publish_at": publish_at,
+                       "short": chk.will_be_short})
     return UploadResult(
         video_id=vid, url=f"https://www.youtube.com/watch?v={vid}",
         studio_url=f"https://studio.youtube.com/video/{vid}/edit", privacy=privacy, publish_at=publish_at,

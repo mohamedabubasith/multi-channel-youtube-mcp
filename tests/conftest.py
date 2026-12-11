@@ -42,16 +42,23 @@ def channel():
 def fake_api():
     """Queue JSON responses (in call order); every request is served from the queue."""
     queue: list[tuple[dict, str]] = []
+    requests: list[dict] = []
+
+    class Recording(HttpMockSequence):
+        def request(self, uri, method="GET", body=None, headers=None, *args, **kwargs):
+            requests.append({"uri": uri, "method": method, "body": body})
+            return super().request(uri, method, body, headers, *args, **kwargs)
 
     def respond(*bodies: dict, status: str = "200") -> None:
         for b in bodies:
             queue.append(({"status": status}, json.dumps(b)))
 
     def factory(acc, api, version):
-        return build(api, version, http=HttpMockSequence(queue), static_discovery=True)
+        return build(api, version, http=Recording(queue), static_discovery=True)
 
     clients.service_factory = factory
     respond.queue = queue
+    respond.requests = requests
     return respond
 
 

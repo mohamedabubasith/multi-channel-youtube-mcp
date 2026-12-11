@@ -10,8 +10,9 @@ captions and playlists, and see one publishing calendar for every channel. Every
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-6E56CF)](https://modelcontextprotocol.io)
 [![CI](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml)
 
-> **Status: early (v0.3).** Uploads, edits with undo, bulk edits, playlists, comments, Analytics, captions, a
-> cross-channel calendar and an SEO score work today. Live streaming and branding come next; see the [roadmap](#roadmap).
+> **Status: early (v0.4).** Uploads, edits with undo, bulk edits, playlists, comments, Analytics, captions, a
+> cross-channel calendar, SEO score, A/B tests, live streaming, channel admin, HTTP mode and Telegram/webhook notices
+> work today. See the [roadmap](#roadmap).
 
 ## Why this YouTube MCP server?
 
@@ -27,7 +28,7 @@ creators and teams who run several channels:
   and can be undone. The same video (even re-encoded) can't be uploaded twice across your channels by accident, and
   each channel has a daily upload cap. Replies are never sent twice. Every change goes into an audit log. A
   `--read-only` mode hides every tool that writes.
-- **Small context for the AI.** Tools come in toolsets (`core`, `analytics`, `captions`, `live`, `admin`, `media`);
+- **Small context for the AI.** Tools come in toolsets (`core`, `analytics`, `captions`, `live`, `admin`);
   load only what you need.
 - **Works in every client.** Flat, strict-mode-safe JSON schemas (tested), structured output, tool annotations, fixed
   tool order, clear errors that say what to do next.
@@ -80,6 +81,8 @@ creators and teams who run several channels:
 | `yt_comment_reply` | Reply as the channel; never replies twice in one thread | 51 |
 | `yt_comment_moderate` | Approve, hold or reject comments; ban authors | 50 |
 | `yt_comment_edit` / `yt_comment_delete` | Edit or delete the channel's own comments | 50 |
+| `yt_ab_test` | A/B test 2-4 titles and/or thumbnails: rotates them, scores views per day, keeps the winner | 50 per switch |
+| `yt_notify_test` | Check and test Telegram / webhook notices | 0 |
 | `yt_quota_status` | Units, uploads and searches used and left today; reset time | 0 |
 | `yt_history` | Log of every change this server made | 0 |
 
@@ -97,11 +100,32 @@ creators and teams who run several channels:
 **`captions` toolset:** `yt_captions_list` (50), `yt_caption_upload` (400), `yt_caption_update` (450),
 `yt_caption_download` (200, SRT/VTT/SBV/TTML), `yt_caption_delete` (50).
 
+**`live` toolset:** `yt_live_broadcasts` (list, create, update, bind, transition, delete; 1 each),
+`yt_live_streams` (RTMP ingest; stream keys hidden unless asked; 1), `yt_live_chat` (read with untrusted-text
+marking 5, send / delete 20, ban / add moderator 200), `yt_superchats` (1).
+
+**`admin` toolset:** `yt_channel_update` (About text, keywords, country, language, trailer; preview and undo),
+`yt_channel_banner_set` (100), `yt_channel_sections` (home-page shelves), `yt_watermark` (set / unset),
+`yt_subscriptions` (list / add / remove), `yt_members` (needs `mcyt auth add <alias> --members`).
+
 **Resources:** `youtube://channels`, `youtube://quota`. **Prompts:** `weekly_review`, `triage_comments`,
 `publish_short` (hidden in read-only mode).
 
 Options: `--toolsets core,analytics` (or `all`), `--read-only`, `--transport http`. Run `mcyt tools --toolsets all`
 to see what a setup exposes.
+
+## HTTP mode, notices and push alerts
+
+- **HTTP:** `MCYT_HTTP_TOKEN=... multi-channel-youtube-mcp --transport http --host 0.0.0.0` serves the same tools
+  over Streamable HTTP with a bearer token, for n8n, GitHub Actions or remote clients. Details:
+  [docs/CLIENTS.md](docs/CLIENTS.md#http-mode-n8n-github-actions-remote-clients).
+- **Notices:** set `MCYT_TELEGRAM_BOT_TOKEN` + `MCYT_TELEGRAM_CHAT_ID` (or `_<ALIAS>` per channel) and/or
+  `MCYT_WEBHOOK_URL`. You get a message after uploads, replies, published videos and finished A/B tests. The
+  webhook is the cross-posting hook: point it at a flow that re-posts new Shorts elsewhere.
+- **Push alerts:** in HTTP mode with `MCYT_PUBLIC_URL`, the server subscribes to YouTube's WebSub feed for each
+  channel, so a video going public (including scheduled ones) triggers a `video.published` notice in seconds.
+- **A/B tests** rotate on `mcyt ab tick` (run hourly from cron) or by themselves in HTTP mode. YouTube's API can't
+  split viewers at the same time, so variants run one after another; prefer videos past their first week.
 
 ## Roadmap
 
@@ -109,8 +133,10 @@ to see what a setup exposes.
   daily caps, thumbnails, playlists, edits with preview and undo, comment inbox and replies.~~ Done.
 - ~~**v0.3 - grow:** YouTube Analytics reports (Shorts vs long-form, retention, traffic, YPP progress), Reporting
   API, captions, publishing calendar across channels, SEO score, bulk edits with diffs, resources and prompts.~~ Done.
-- **v0.4 - run it everywhere:** live streaming tools, channel branding, Streamable HTTP for n8n and CI, A/B title and
-  thumbnail tests, push alerts for new uploads.
+- ~~**v0.4 - run it everywhere:** live streaming tools, channel admin, Streamable HTTP for n8n and CI, A/B title and
+  thumbnail tests, push alerts for new uploads, Telegram and webhook notices.~~ Done.
+- **v0.5 - every client:** tested setups for Claude Code, Codex, Antigravity, OpenCode and Gemini CLI; generated
+  tool reference; PyPI release; local media tools (probe, best-frame thumbnail, loudness).
 
 ## FAQ
 

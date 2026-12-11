@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+- `live` toolset: `yt_live_broadcasts`, `yt_live_streams` (stream keys hidden unless asked), `yt_live_chat`
+  (viewer text marked untrusted; send, delete, ban, add moderator), `yt_superchats`.
+- `admin` toolset: `yt_channel_update` (preview, apply, undo), `yt_channel_banner_set`, `yt_channel_sections`,
+  `yt_watermark`, `yt_subscriptions`, `yt_members` (`mcyt auth add <alias> --members`).
+- `yt_ab_test`: rotate 2-4 titles and/or thumbnails, score views per day from Analytics, keep the winner;
+  `mcyt ab tick`.
+- HTTP mode: stateless Streamable HTTP with JSON responses, bearer token (`MCYT_HTTP_TOKEN`, required off
+  loopback), `/healthz`, hourly A/B tick.
+- WebSub push alerts (`MCYT_PUBLIC_URL`): signed pushes only, each new video reported once.
+- Notices: Telegram and a signed JSON webhook (cross-posting hook) after uploads, replies, published videos and
+  finished A/B tests; `yt_notify_test`.
+- Removed the empty `media` toolset; it returns with its tools in 0.5.
+
 ## 0.3.0 (unreleased)
 - `analytics` toolset: `yt_analytics_report` (11 presets incl. Shorts vs long-form, retention, search terms,
   revenue), `yt_analytics_query`, `yt_ypp_progress`, `yt_channels_compare`, `yt_schedule_suggest`,

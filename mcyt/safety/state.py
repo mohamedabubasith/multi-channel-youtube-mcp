@@ -51,6 +51,24 @@ CREATE TABLE IF NOT EXISTS uploads (
     duration_s REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS uploads_sha ON uploads(sha256);
+CREATE TABLE IF NOT EXISTS ab_tests (
+    id TEXT PRIMARY KEY,
+    ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    channel TEXT NOT NULL,
+    video_id TEXT NOT NULL,
+    variants TEXT NOT NULL,     -- JSON [{title, thumbnail}]
+    days_each INTEGER NOT NULL,
+    windows TEXT NOT NULL,      -- JSON [{variant, start}] in the order they ran
+    ended_at TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,       -- running | scoring | done | stopped
+    winner INTEGER NOT NULL DEFAULT -1,
+    result TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS websub_seen (
+    video_id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
 CREATE TABLE IF NOT EXISTS replies (
     thread_id TEXT PRIMARY KEY,
     channel TEXT NOT NULL,

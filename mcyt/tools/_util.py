@@ -41,6 +41,8 @@ WRITABLE = {
         "snippet": ("title", "description", "defaultLanguage"),
         "status": ("privacyStatus",),
     },
+    # channels.update replaces the whole part, so the banner (image) is sent back unchanged with the settings
+    "channels": {"brandingSettings": ("channel", "image")},
 }
 
 

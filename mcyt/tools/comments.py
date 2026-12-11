@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from .. import notify
 from ..auth.clients import call
 from ..auth.store import load_accounts, resolve
 from ..errors import YtError
@@ -127,6 +128,8 @@ async def yt_comment_reply(
         Runtime.settings.limits, write=True, target=thread_id)
     db().execute("INSERT OR REPLACE INTO replies(thread_id, channel, comment_id) VALUES(?,?,?)",
                  (thread_id, acc.alias, res.get("id", "")))
+    await notify.send("comment.replied", acc.alias, f"Replied on {acc.title}: {text}",
+                      {"thread_id": thread_id, "reply_id": res.get("id", "")})
     return Reply(thread_id=thread_id, reply_id=res.get("id", ""), channel=acc.alias, note="Posted.")
 
 
