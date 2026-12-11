@@ -85,13 +85,20 @@ def _auth(args: argparse.Namespace) -> None:
         from .auth.store import export_bundle
 
         print(export_bundle())
-        print("This line is a secret (it can act as your channels). Paste it only into `mcyt auth import`.",
+        print("This text is a secret (it can act as your channels). Paste it only into `mcyt auth import`.",
               file=sys.stderr)
     elif args.action == "import":
         from .auth.store import import_bundle
 
-        print("Paste the line from `mcyt auth export`, then press Enter:", file=sys.stderr)
-        print("Imported: " + ", ".join(import_bundle(sys.stdin.readline())))
+        print("Paste the text from `mcyt auth export`, then press Enter on an empty line:", file=sys.stderr)
+        lines = []
+        for ln in sys.stdin:
+            if not ln.strip():
+                if lines:
+                    break
+                continue
+            lines.append(ln)
+        print("Imported: " + ", ".join(import_bundle("".join(lines))))
     elif args.action == "list":
         accs = load_accounts()
         if not accs:

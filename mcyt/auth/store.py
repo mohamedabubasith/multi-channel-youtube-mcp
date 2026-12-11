@@ -151,18 +151,25 @@ def export_bundle() -> str:
     cs = client_secret_path()
     body = {"v": 1, "client_secret": cs.read_text() if cs.exists() else "",
             "accounts": [asdict(a) for a in accounts.values()], "tokens": tokens}
-    return "mcyt1:" + base64.b64encode(json.dumps(body).encode()).decode()
+    import textwrap
+    import zlib
+
+    data = "mcyt2:" + base64.b64encode(zlib.compress(json.dumps(body).encode(), 9)).decode()
+    return "\n".join(textwrap.wrap(data, 76))  # short lines: terminals cut single lines at 4096 characters
 
 
 def import_bundle(line: str) -> list[str]:
+    """Save the logins from an export (line breaks and spaces in the pasted text are ignored)."""
     import base64
+    import zlib
 
     from ..config import client_secret_path
 
-    line = line.strip()
-    if not line.startswith("mcyt1:"):
-        raise AccountError("That is not an export from `mcyt auth export` (it should start with 'mcyt1:').")
-    body = json.loads(base64.b64decode(line[6:]))
+    line = "".join(line.split())  # pasted text may carry line breaks and spaces
+    if line[:6] not in ("mcyt1:", "mcyt2:"):
+        raise AccountError("That is not an export from `mcyt auth export` (it should start with 'mcyt2:').")
+    raw = base64.b64decode(line[6:])
+    body = json.loads(zlib.decompress(raw) if line.startswith("mcyt2:") else raw)
     if body.get("client_secret"):
         cs = client_secret_path()
         cs.parent.mkdir(parents=True, exist_ok=True)
