@@ -10,9 +10,9 @@ captions and playlists, and see one publishing calendar for every channel. Every
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-6E56CF)](https://modelcontextprotocol.io)
 [![CI](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml)
 
-> **Status: early (v0.4).** Uploads, edits with undo, bulk edits, playlists, comments, Analytics, captions, a
-> cross-channel calendar, SEO score, A/B tests, live streaming, channel admin, HTTP mode and Telegram/webhook notices
-> work today. See the [roadmap](#roadmap).
+> **Status: early (v0.5).** Uploads, edits with undo, bulk edits, playlists, comments, Analytics, captions, a
+> cross-channel calendar, SEO score, A/B tests, live streaming, channel admin, HTTP mode, Telegram/webhook notices
+> and local media tools work today. Tested in Claude Code, Codex and OpenCode. See the [roadmap](#roadmap).
 
 ## Why this YouTube MCP server?
 
@@ -28,7 +28,7 @@ creators and teams who run several channels:
   and can be undone. The same video (even re-encoded) can't be uploaded twice across your channels by accident, and
   each channel has a daily upload cap. Replies are never sent twice. Every change goes into an audit log. A
   `--read-only` mode hides every tool that writes.
-- **Small context for the AI.** Tools come in toolsets (`core`, `analytics`, `captions`, `live`, `admin`);
+- **Small context for the AI.** Tools come in toolsets (`core`, `analytics`, `captions`, `live`, `admin`, `media`);
   load only what you need.
 - **Works in every client.** Flat, strict-mode-safe JSON schemas (tested), structured output, tool annotations, fixed
   tool order, clear errors that say what to do next.
@@ -39,6 +39,9 @@ creators and teams who run several channels:
    OAuth client of type **Desktop app**, and set the consent screen to **In production** (otherwise logins expire
    every 7 days). Save the client JSON as `~/.config/multi-channel-youtube-mcp/client_secret.json`.
    Step by step: [docs/SETUP_GOOGLE.md](docs/SETUP_GOOGLE.md).
+   > Not on PyPI yet? Replace `uvx multi-channel-youtube-mcp` with
+   > `uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp`
+   > (and `uvx --from multi-channel-youtube-mcp mcyt` with the same `--from git+...` plus `mcyt`).
 2. **Add your channels** (a browser opens; pick the channel):
    ```bash
    uvx --from multi-channel-youtube-mcp mcyt auth add main
@@ -108,6 +111,12 @@ marking 5, send / delete 20, ban / add moderator 200), `yt_superchats` (1).
 `yt_channel_banner_set` (100), `yt_channel_sections` (home-page shelves), `yt_watermark` (set / unset),
 `yt_subscriptions` (list / add / remove), `yt_members` (needs `mcyt auth add <alias> --members`).
 
+**`media` toolset** (needs ffmpeg; no quota): `yt_media_probe` (length, size, Shorts check),
+`yt_media_thumbnail` (best or chosen frame, cropped to 16:9 or 9:16), `yt_media_loudness` (measure; write a copy
+normalised to YouTube's -14 LUFS).
+
+Every tool with every parameter: [docs/TOOLS.md](docs/TOOLS.md).
+
 **Resources:** `youtube://channels`, `youtube://quota`. **Prompts:** `weekly_review`, `triage_comments`,
 `publish_short` (hidden in read-only mode).
 
@@ -135,8 +144,9 @@ to see what a setup exposes.
   API, captions, publishing calendar across channels, SEO score, bulk edits with diffs, resources and prompts.~~ Done.
 - ~~**v0.4 - run it everywhere:** live streaming tools, channel admin, Streamable HTTP for n8n and CI, A/B title and
   thumbnail tests, push alerts for new uploads, Telegram and webhook notices.~~ Done.
-- **v0.5 - every client:** tested setups for Claude Code, Codex, Antigravity, OpenCode and Gemini CLI; generated
-  tool reference; PyPI release; local media tools (probe, best-frame thumbnail, loudness).
+- ~~**v0.5 - every client:** tested in Claude Code, Codex and OpenCode; generated tool reference; release workflow;
+  local media tools (probe, best-frame thumbnail, loudness).~~ Done.
+- **Next:** first PyPI release and MCP Registry listing; a live test against real channels.
 
 ## FAQ
 

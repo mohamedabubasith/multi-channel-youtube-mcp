@@ -18,7 +18,7 @@ from pathlib import Path
 
 APP = "multi-channel-youtube-mcp"
 
-ALL_TOOLSETS = ("core", "analytics", "captions", "live", "admin")
+ALL_TOOLSETS = ("core", "analytics", "captions", "live", "admin", "media")
 DEFAULT_TOOLSETS = ("core",)
 
 

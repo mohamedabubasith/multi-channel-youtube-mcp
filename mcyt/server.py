@@ -18,6 +18,7 @@ from .tools import (  # noqa: F401  (registers tools)
     channels,
     comments,
     live,
+    media,
     notices,
     playlists,
     publish,

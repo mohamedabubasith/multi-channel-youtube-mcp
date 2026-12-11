@@ -3,7 +3,7 @@
   "name": "io.github.mohamedabubasith/multi-channel-youtube-mcp",
   "title": "Multi-Channel YouTube",
   "description": "Manage multiple YouTube channels from one MCP server: videos, playlists, quota, uploads and analytics",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "repository": {
     "url": "https://github.com/mohamedabubasith/multi-channel-youtube-mcp",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "multi-channel-youtube-mcp",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "transport": { "type": "stdio" }
     }
   ]

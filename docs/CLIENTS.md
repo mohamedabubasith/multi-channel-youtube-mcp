@@ -1,7 +1,20 @@
 # Connect an AI client
 
 The server runs over stdio: `uvx multi-channel-youtube-mcp` (add `--toolsets core,analytics` or `--read-only` as you
-like). Ready-made files are in [`examples/`](../examples/).
+like). Ready-made files are in [`examples/`](../examples/). Every tool is listed in [TOOLS.md](TOOLS.md).
+
+## Tested clients
+
+Smoke test (2026-12-11, v0.5.0, `--toolsets all`): the client lists the tools, calls `yt_accounts_list`,
+`yt_media_probe` and `yt_quota_status` (which must come back as a readable error without a Google client).
+
+| Client | Version | Result |
+|---|---|---|
+| Claude Code | 2.1.317 | Pass: 54 tools, all three calls |
+| OpenAI Codex CLI | 0.156.1 | Pass: 54 tools, all three calls |
+| OpenCode | 1.19.6 | Pass: 54 tools, all three calls |
+| Google Antigravity CLI | 1.5.29 | Server added and started; headless runs need an allow rule (below) before tools run |
+| Gemini CLI | 0.70.0 | Not testable: Google ended Gemini CLI for personal accounts (moved to Antigravity). Schemas are checked for Gemini by the contract test |
 
 ## Claude Code
 ```bash
@@ -28,13 +41,16 @@ tool_timeout_sec = 300   # uploads take longer than the 60 s default
 ```bash
 agy mcp add youtube -- uvx multi-channel-youtube-mcp
 ```
-or `~/.gemini/config/mcp_config.json`:
+Headless runs (`agy -p`) cannot ask before a tool runs, so allow the server in `settings.json` first:
+`"permissions": { "allow": ["mcp(youtube)"] }`.
+
+Or edit `~/.gemini/config/mcp_config.json`:
 ```json
 { "mcpServers": { "youtube": { "command": "uvx", "args": ["multi-channel-youtube-mcp"], "timeoutSeconds": 300 } } }
 ```
 
 ## Gemini CLI
-`~/.gemini/settings.json`:
+`~/.gemini/settings.json` (headless `gemini -p` also needs `--skip-trust` outside a trusted folder):
 ```json
 { "mcpServers": { "youtube": { "command": "uvx", "args": ["multi-channel-youtube-mcp"], "timeout": 300000 } } }
 ```
