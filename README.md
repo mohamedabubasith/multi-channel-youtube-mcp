@@ -39,20 +39,17 @@ creators and teams who run several channels:
    OAuth client of type **Desktop app**, and set the consent screen to **In production** (otherwise logins expire
    every 7 days). Save the client JSON as `~/.config/multi-channel-youtube-mcp/client_secret.json`.
    Step by step: [docs/SETUP_GOOGLE.md](docs/SETUP_GOOGLE.md).
-   > Not on PyPI yet? Replace `uvx multi-channel-youtube-mcp` with
-   > `uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp`
-   > (and `uvx --from multi-channel-youtube-mcp mcyt` with the same `--from git+...` plus `mcyt`).
 2. **Add your channels** (a browser opens; pick the channel):
    ```bash
-   uvx --from multi-channel-youtube-mcp mcyt auth add main
-   uvx --from multi-channel-youtube-mcp mcyt auth add second
-   uvx --from multi-channel-youtube-mcp mcyt doctor
+   uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp mcyt auth add main
+   uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp mcyt auth add second
+   uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp mcyt doctor
    ```
 3. **Connect your AI client:**
    ```bash
-   claude mcp add youtube -- uvx multi-channel-youtube-mcp            # Claude Code
-   codex mcp add youtube -- uvx multi-channel-youtube-mcp             # OpenAI Codex
-   agy mcp add youtube -- uvx multi-channel-youtube-mcp               # Google Antigravity
+   claude mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp            # Claude Code
+   codex mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp             # OpenAI Codex
+   agy mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp               # Google Antigravity
    ```
    Config files for Claude Desktop, OpenCode, Gemini CLI, Cursor and VS Code: [docs/CLIENTS.md](docs/CLIENTS.md) and
    [examples/](examples/).
@@ -144,14 +141,14 @@ to see what a setup exposes.
   API, captions, publishing calendar across channels, SEO score, bulk edits with diffs, resources and prompts.~~ Done.
 - ~~**v0.4 - run it everywhere:** live streaming tools, channel admin, Streamable HTTP for n8n and CI, A/B title and
   thumbnail tests, push alerts for new uploads, Telegram and webhook notices.~~ Done.
-- ~~**v0.5 - every client:** tested in Claude Code, Codex and OpenCode; generated tool reference; release workflow;
+- ~~**v0.5 - every client:** tested in Claude Code, Codex and OpenCode; generated tool reference;
   local media tools (probe, best-frame thumbnail, loudness).~~ Done.
-- **Next:** first PyPI release and MCP Registry listing; a live test against real channels.
+- **Next:** a live test against real channels.
 
 ## FAQ
 
 **How do I connect Claude to YouTube?** Install this server, add your channel with `mcyt auth add`, then
-`claude mcp add youtube -- uvx multi-channel-youtube-mcp`.
+`claude mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp`.
 
 **Can one MCP server manage multiple YouTube channels?** Yes, that is what this one is for. Each channel gets an
 alias; one Google Cloud project's quota is shared and tracked across them.

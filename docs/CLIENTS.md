@@ -1,6 +1,6 @@
 # Connect an AI client
 
-The server runs over stdio: `uvx multi-channel-youtube-mcp` (add `--toolsets core,analytics` or `--read-only` as you
+The server runs over stdio: `uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp` (add `--toolsets core,analytics` or `--read-only` as you
 like). Ready-made files are in [`examples/`](../examples/). Every tool is listed in [TOOLS.md](TOOLS.md).
 
 ## Tested clients
@@ -18,7 +18,7 @@ Smoke test (2026-12-11, v0.5.0, `--toolsets all`): the client lists the tools, c
 
 ## Claude Code
 ```bash
-claude mcp add youtube -- uvx multi-channel-youtube-mcp
+claude mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp
 # shared with a team: add --scope project (writes .mcp.json)
 ```
 
@@ -39,7 +39,7 @@ tool_timeout_sec = 300   # uploads take longer than the 60 s default
 
 ## Google Antigravity CLI (agy)
 ```bash
-agy mcp add youtube -- uvx multi-channel-youtube-mcp
+agy mcp add youtube -- uvx --from git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp multi-channel-youtube-mcp
 ```
 Headless runs (`agy -p`) cannot ask before a tool runs, so allow the server in `settings.json` first:
 `"permissions": { "allow": ["mcp(youtube)"] }`.
