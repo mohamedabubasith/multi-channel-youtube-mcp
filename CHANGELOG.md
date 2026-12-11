@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+- `analytics` toolset: `yt_analytics_report` (11 presets incl. Shorts vs long-form, retention, search terms,
+  revenue), `yt_analytics_query`, `yt_ypp_progress`, `yt_channels_compare`, `yt_schedule_suggest`,
+  `yt_reporting_jobs`, `yt_reporting_fetch`.
+- `captions` toolset: list, upload, update, download, delete caption tracks.
+- `yt_calendar`: scheduled and recent videos across all channels, with clashes and empty days.
+- `yt_seo_score` and `yt_bulk_metadata_plan` (one edit on up to 50 videos, previewed; skips videos that already
+  have the text).
+- `yt_changes_apply` now takes `change_ids` (1-50); each is re-checked and one failure does not stop the rest.
+  **Breaking:** the old `change_id` argument is gone.
+- Resources `youtube://channels`, `youtube://quota`; prompts `weekly_review`, `triage_comments`, `publish_short`.
+- The channel-id check now runs before the first call to any Google API, not only the Data API.
+
 ## 0.2.0 (unreleased)
 - Upload: `yt_upload_preflight`, `yt_video_upload` (resumable, progress, scheduling, explicit made-for-kids /
   synthetic-media / paid-placement disclosures, thumbnail and playlist in one call), `yt_upload_status`,

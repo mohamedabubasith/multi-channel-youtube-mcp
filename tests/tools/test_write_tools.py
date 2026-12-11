@@ -89,8 +89,8 @@ async def test_update_preview_apply_undo(channel, fake_api):
         fields = {d["field"] for d in prev["diff"]}
         assert prev["status"] == "planned" and fields == {"snippet.title", "snippet.tags", "status.privacyStatus"}
         fake_api({"items": [_video_item()]}, {"id": "v1"})
-        applied = (await c.call_tool("yt_changes_apply", {"change_id": prev["change_id"]})).structured_content
-        assert applied["status"] == "applied"
+        applied = (await c.call_tool("yt_changes_apply", {"change_ids": [prev["change_id"]]})).structured_content
+        assert applied["applied"][0]["status"] == "applied" and applied["failed"] == {}
         after = _video_item("New title", "public", ("a", "b"))
         fake_api({"items": [after]}, {"id": "v1"})
         undone = (await c.call_tool("yt_changes_undo", {"change_id": prev["change_id"]})).structured_content
@@ -103,8 +103,8 @@ async def test_apply_refuses_when_edited_since_preview(channel, fake_api):
         cid = (await c.call_tool("yt_video_update", {"channel": "main", "video_id": "v1", "title": "X"})
                ).structured_content["change_id"]
         fake_api({"items": [_video_item("Someone else changed it")]})
-        r = await c.call_tool("yt_changes_apply", {"change_id": cid})
-    assert r.is_error and "changed on YouTube after this preview" in r.content[0].text
+        r = (await c.call_tool("yt_changes_apply", {"change_ids": [cid]})).structured_content
+    assert r["applied"] == [] and "changed on YouTube after this preview" in r["failed"][cid]
 
 
 async def test_no_op_edit_is_rejected(channel, fake_api):

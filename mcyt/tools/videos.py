@@ -225,7 +225,7 @@ async def yt_video_update(
     c = ch.plan(acc.alias, "videos", video_id, ",".join(parts), before, after)
     if apply:
         return await apply_change(c)
-    return view(c, f"Preview only. Apply with yt_changes_apply change_id={c.id}.")
+    return view(c, f"Preview only. Apply with yt_changes_apply change_ids=[\"{c.id}\"].")
 
 
 class Deleted(BaseModel):

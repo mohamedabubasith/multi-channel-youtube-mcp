@@ -5,9 +5,22 @@ from __future__ import annotations
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from . import __version__
+from . import __version__, resources
 from .config import Settings, load_settings
-from .tools import accounts, changes, channels, comments, playlists, publish, quota, videos  # noqa: F401  (registers tools)
+from .tools import (  # noqa: F401  (registers tools)
+    accounts,
+    analytics,
+    calendar,
+    captions,
+    changes,
+    channels,
+    comments,
+    playlists,
+    publish,
+    quota,
+    seo,
+    videos,
+)
 from .tools._registry import SPECS, Runtime
 
 INSTRUCTIONS = """\
@@ -51,4 +64,5 @@ def build_server(settings: Settings | None = None) -> MCPServer:
                 openWorldHint=spec.open_world,
             ),
         )
+    resources.register(server, write=not settings.read_only)
     return server

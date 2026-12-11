@@ -2,16 +2,16 @@
 
 **A YouTube MCP server that manages many YouTube channels from one server.** Connect Claude Code, Claude Desktop,
 OpenAI Codex, Google Antigravity, Gemini CLI, OpenCode or any Model Context Protocol (MCP) client to all of your
-YouTube channels at once: list videos, read channel stats, manage playlists, and soon upload Shorts, reply to comments
-and read YouTube Analytics. Every action names its channel, so the AI never posts to the wrong one.
+YouTube channels at once: upload Shorts safely, edit with undo, reply to comments, read YouTube Analytics, manage
+captions and playlists, and see one publishing calendar for every channel. Every action names its channel, so the AI never posts to the wrong one.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-6E56CF)](https://modelcontextprotocol.io)
 [![CI](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml)
 
-> **Status: early (v0.2).** Reading, uploading, editing with undo, playlists and comments work today. Analytics,
-> captions and live come next; see the [roadmap](#roadmap).
+> **Status: early (v0.3).** Uploads, edits with undo, bulk edits, playlists, comments, Analytics, captions, a
+> cross-channel calendar and an SEO score work today. Live streaming and branding come next; see the [roadmap](#roadmap).
 
 ## Why this YouTube MCP server?
 
@@ -69,7 +69,10 @@ creators and teams who run several channels:
 | `yt_thumbnail_set` | Custom thumbnail for videos and Shorts (jpg/png up to 50 MB) | 50 |
 | `yt_video_update` | Edit title, description, tags, privacy, schedule, flags, languages: **preview first**, apply, undo | 1 + 50 |
 | `yt_video_delete` | Delete, confirmed by typing the exact title; details kept in history | 51 |
-| `yt_changes_apply` / `yt_changes_undo` / `yt_changes_list` | Apply a preview, undo an applied edit (refuses if edited again since), list changes | 51 / 51 / 0 |
+| `yt_bulk_metadata_plan` | Same edit on up to 50 videos (footer link, find/replace, tags, languages, disclosures) as previews | 1 |
+| `yt_changes_apply` / `yt_changes_undo` / `yt_changes_list` | Apply 1-50 previews (each re-checked first), undo an applied edit (refuses if edited again since), list changes | 51 each / 51 / 0 |
+| `yt_seo_score` | 0-100 score for a video or a draft, with the exact fix for each failed check | 0-1 |
+| `yt_calendar` | One timeline of scheduled and recent videos across **all** channels; flags clashes and empty days | 2 per channel |
 | `yt_playlists_list` | Your playlists with item counts | 1 |
 | `yt_playlist_save` / `yt_playlist_delete` | Create or edit (undoable) / delete (title-confirmed) a playlist | 50 |
 | `yt_playlist_items` | List, add (at a position), remove, reorder videos | 1 / 50 |
@@ -80,6 +83,23 @@ creators and teams who run several channels:
 | `yt_quota_status` | Units, uploads and searches used and left today; reset time | 0 |
 | `yt_history` | Log of every change this server made | 0 |
 
+**`analytics` toolset** (uses the YouTube Analytics quota, not the 10,000 Data API units):
+
+| Tool | What it does |
+|---|---|
+| `yt_analytics_report` | Presets: overview, daily, top videos, Shorts vs long-form, traffic sources, search terms, geography, devices, demographics, retention, revenue |
+| `yt_analytics_query` | Any Analytics API query when no preset fits |
+| `yt_ypp_progress` | Distance to the YouTube Partner Program (both tiers): subscribers, watch hours, Shorts views |
+| `yt_channels_compare` | Your channels side by side over the same period |
+| `yt_schedule_suggest` | Best weekdays to publish from the channel's own history |
+| `yt_reporting_jobs` / `yt_reporting_fetch` | Daily bulk CSV reports (Reporting API): create jobs, read the newest report |
+
+**`captions` toolset:** `yt_captions_list` (50), `yt_caption_upload` (400), `yt_caption_update` (450),
+`yt_caption_download` (200, SRT/VTT/SBV/TTML), `yt_caption_delete` (50).
+
+**Resources:** `youtube://channels`, `youtube://quota`. **Prompts:** `weekly_review`, `triage_comments`,
+`publish_short` (hidden in read-only mode).
+
 Options: `--toolsets core,analytics` (or `all`), `--read-only`, `--transport http`. Run `mcyt tools --toolsets all`
 to see what a setup exposes.
 
@@ -87,8 +107,8 @@ to see what a setup exposes.
 
 - ~~**v0.2 - publish safely:** upload with disclosures and scheduling, preflight, duplicate guard across channels,
   daily caps, thumbnails, playlists, edits with preview and undo, comment inbox and replies.~~ Done.
-- **v0.3 - grow:** YouTube Analytics reports (Shorts vs long-form,
-  retention, traffic, YPP progress), captions, publishing calendar across channels, SEO score, bulk edits with diffs.
+- ~~**v0.3 - grow:** YouTube Analytics reports (Shorts vs long-form, retention, traffic, YPP progress), Reporting
+  API, captions, publishing calendar across channels, SEO score, bulk edits with diffs, resources and prompts.~~ Done.
 - **v0.4 - run it everywhere:** live streaming tools, channel branding, Streamable HTTP for n8n and CI, A/B title and
   thumbnail tests, push alerts for new uploads.
 

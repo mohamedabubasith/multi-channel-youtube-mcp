@@ -24,6 +24,8 @@ from ..safety import audit, quota
 from .oauth import project_id
 from .store import Account, load_token, resolve, save_token
 
+VERSIONS = {"youtube": "v3", "youtubeAnalytics": "v2", "youtubereporting": "v1"}
+
 _lock = threading.Lock()
 _services: dict[tuple[str, str], Any] = {}
 _verified: set[str] = set()
@@ -74,9 +76,9 @@ async def prepare(channel: str, method: str, limits: Limits, *, api: str = "yout
     (account, service, units charged). Use this when one action needs several thread hops (uploads)."""
     acc = resolve(channel)
     units = quota.charge(project(), method, limits, n=n) if api == "youtube" else 0
-    if acc.alias not in _verified and api == "youtube":
+    if acc.alias not in _verified:  # every API: make sure the login still belongs to this channel
         await _verify_channel(acc, limits)
-    return acc, service(acc, api, "v2" if api == "youtubeAnalytics" else "v3"), units
+    return acc, service(acc, api, VERSIONS[api]), units
 
 
 async def call(
