@@ -1,0 +1,122 @@
+"""Command line: `multi-channel-youtube-mcp` runs the server; `mcyt` manages channels and checks the setup."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import __version__
+from .config import ALL_TOOLSETS, client_secret_path, config_dir, data_dir, load_settings
+
+
+def _serve(args: argparse.Namespace) -> None:
+    from .server import build_server
+
+    settings = load_settings(toolsets=args.toolsets, read_only=True if args.read_only else None)
+    server = build_server(settings)
+    if args.transport == "stdio":
+        server.run("stdio")
+    else:
+        server.run("streamable-http", host=args.host, port=args.port)
+
+
+def _serve_parser(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--toolsets", help=f"Comma list: {', '.join(ALL_TOOLSETS)}, all (default: core)")
+    p.add_argument("--read-only", action="store_true", help="Hide every tool that changes anything on YouTube")
+    p.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+
+
+def serve_main() -> None:
+    p = argparse.ArgumentParser(prog="multi-channel-youtube-mcp", description="Run the MCP server.")
+    p.add_argument("--version", action="version", version=__version__)
+    _serve_parser(p)
+    _serve(p.parse_args())
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="mcyt", description="Multi-channel YouTube MCP: channels and setup.")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    auth = sub.add_parser("auth", help="Add, list or remove channels").add_subparsers(dest="action", required=True)
+    a = auth.add_parser("add", help="Sign in a channel in the browser and save it under an alias")
+    a.add_argument("alias")
+    a.add_argument("--revenue", action="store_true", help="Also allow revenue (monetary) analytics")
+    a.add_argument("--no-browser", action="store_true", help="Print the sign-in link instead of opening it")
+    auth.add_parser("list", help="List added channels")
+    r = auth.add_parser("remove", help="Forget a channel and delete its saved login")
+    r.add_argument("alias")
+
+    sub.add_parser("doctor", help="Check the setup")
+    sub.add_parser("quota", help="Show today's quota use")
+    t = sub.add_parser("tools", help="List the tools a given setup exposes")
+    t.add_argument("--toolsets")
+    t.add_argument("--read-only", action="store_true")
+    _serve_parser(sub.add_parser("serve", help="Run the MCP server (same as multi-channel-youtube-mcp)"))
+
+    args = p.parse_args()
+    try:
+        {"auth": _auth, "doctor": _doctor, "quota": _quota, "tools": _tools, "serve": _serve}[args.cmd](args)
+    except Exception as e:  # noqa: BLE001 - CLI shows one clear line, not a traceback
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _auth(args: argparse.Namespace) -> None:
+    from .auth.store import load_accounts, remove_account, validate_alias
+
+    if args.action == "add":
+        from .auth.oauth import sign_in
+
+        acc = sign_in(args.alias, monetary=args.revenue, open_browser=not args.no_browser)
+        print(f"Added '{acc.alias}': {acc.title} ({acc.channel_id})")
+    elif args.action == "list":
+        accs = load_accounts()
+        if not accs:
+            print("No channels yet. Run: mcyt auth add <alias>")
+        for acc in accs.values():
+            print(f"{acc.alias:16} {acc.channel_id}  {acc.title}")
+    else:
+        alias = validate_alias(args.alias)
+        print(f"Removed '{alias}'." if remove_account(alias) else f"No channel named '{alias}'.")
+
+
+def _doctor(_: argparse.Namespace) -> None:
+    from .auth.store import load_accounts, load_token
+
+    ok = True
+    print(f"version        {__version__}")
+    print(f"config dir     {config_dir()}")
+    print(f"data dir       {data_dir()}")
+    cs = client_secret_path()
+    if cs.exists():
+        kind = next(iter(json.loads(cs.read_text())), "?")
+        print(f"oauth client   found ({kind})" + ("" if kind == "installed" else "  <- should be a 'Desktop app'"))
+    else:
+        ok = False
+        print(f"oauth client   MISSING: save the Desktop-app client JSON as {cs}")
+    accs = load_accounts()
+    print(f"channels       {len(accs)}")
+    for acc in accs.values():
+        has = bool(load_token(acc.alias))
+        ok &= has
+        print(f"  {acc.alias:14} {'login saved' if has else 'NO LOGIN: run mcyt auth add ' + acc.alias}")
+    print("status         " + ("OK" if ok else "needs attention"))
+
+
+def _quota(_: argparse.Namespace) -> None:
+    from .auth.oauth import project_id
+    from .safety.quota import status
+
+    print(json.dumps(status(project_id(), load_settings().limits), indent=2))
+
+
+def _tools(args: argparse.Namespace) -> None:
+    from .server import selected
+
+    settings = load_settings(toolsets=args.toolsets, read_only=True if args.read_only else None)
+    for s in sorted(selected(settings), key=lambda s: s.name):
+        print(f"{s.name:28} [{s.toolset}] {'write' if s.write else 'read'}  {s.title}")

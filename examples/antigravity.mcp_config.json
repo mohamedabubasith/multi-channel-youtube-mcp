@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "youtube": { "command": "uvx", "args": ["multi-channel-youtube-mcp"], "timeoutSeconds": 300 }
+  }
+}

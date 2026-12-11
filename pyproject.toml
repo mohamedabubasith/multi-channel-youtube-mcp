@@ -1,0 +1,63 @@
+[project]
+name = "multi-channel-youtube-mcp"
+version = "0.1.0"
+description = "YouTube MCP server for Claude, Codex, Gemini and OpenCode. Manage multiple YouTube channels from one server: upload, analytics, comments, playlists, Shorts."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Mohamed Abu Basith", email = "mohamedabu.basith@gmail.com" }]
+requires-python = ">=3.11"
+keywords = [
+  "youtube", "youtube-api", "mcp", "mcp-server", "model-context-protocol", "claude", "claude-code",
+  "codex", "gemini", "opencode", "youtube-shorts", "youtube-analytics", "multi-channel", "ai-agents",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+  "google-api-python-client>=2.204.1",
+  "google-auth-httplib2>=0.4.4",
+  "google-auth-oauthlib>=1.5.0",
+  "keyring>=25.7.0",
+  "mcp>=2.3,<3",
+  "pydantic>=2.14.4",
+]
+
+[project.urls]
+Homepage = "https://github.com/mohamedabubasith/multi-channel-youtube-mcp"
+Issues = "https://github.com/mohamedabubasith/multi-channel-youtube-mcp/issues"
+Changelog = "https://github.com/mohamedabubasith/multi-channel-youtube-mcp/blob/main/CHANGELOG.md"
+
+[project.scripts]
+multi-channel-youtube-mcp = "mcyt.cli:serve_main"
+mcyt = "mcyt.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["uv_build>=0.9.22,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # long user-facing messages read better unbroken
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv.build-backend]
+module-root = ""
+module-name = "mcyt"

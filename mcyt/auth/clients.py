@@ -1,0 +1,122 @@
+"""Per-channel Google API clients, the one place every YouTube call goes through.
+
+``call()`` charges quota first, runs the request in a worker thread (the Google client is blocking), records writes
+in the audit log, and turns Google errors into clear tool errors.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Callable
+from typing import Any
+
+import anyio
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+
+from ..config import Limits
+from ..errors import AccountError, YtError, from_http_error
+from ..safety import audit, quota
+from .oauth import project_id
+from .store import Account, load_token, resolve, save_token
+
+_lock = threading.Lock()
+_services: dict[tuple[str, str], Any] = {}
+_verified: set[str] = set()
+
+# Tests replace this to inject services built on HttpMockSequence.
+service_factory: Callable[[Account, str, str], Any] | None = None
+
+
+def _credentials(acc: Account) -> Credentials:
+    raw = load_token(acc.alias)
+    if not raw:
+        raise AccountError(f"No saved login for '{acc.alias}'. Run `mcyt auth add {acc.alias}`.")
+    creds = Credentials.from_authorized_user_info(json.loads(raw))
+    if not creds.valid:
+        try:
+            creds.refresh(Request())
+        except RefreshError as e:
+            raise from_http_error(e, acc.alias) from e
+        save_token(acc.alias, creds.to_json())
+    return creds
+
+
+def service(acc: Account, api: str = "youtube", version: str = "v3") -> Any:
+    if service_factory is not None:
+        return service_factory(acc, api, version)
+    key = (acc.alias, api)
+    with _lock:
+        svc = _services.get(key)
+        if svc is None:
+            svc = build(api, version, credentials=_credentials(acc), cache_discovery=False)
+            _services[key] = svc
+        return svc
+
+
+def forget(alias: str) -> None:
+    with _lock:
+        for k in [k for k in _services if k[0] == alias]:
+            del _services[k]
+        _verified.discard(alias)
+
+
+def project() -> str:
+    return "test-project" if service_factory is not None else project_id()
+
+
+async def call(
+    channel: str,
+    method: str,
+    make_request: Callable[[Any], Any],
+    limits: Limits,
+    *,
+    api: str = "youtube",
+    write: bool = False,
+    target: str = "",
+    n: int = 1,
+) -> dict:
+    """Run one API request for ``channel``. ``make_request(service)`` returns the request object."""
+    acc = resolve(channel)
+    units = quota.charge(project(), method, limits, n=n) if api == "youtube" else 0
+    if acc.alias not in _verified and api == "youtube":
+        await _verify_channel(acc, limits)
+
+    def run() -> dict:
+        return make_request(service(acc, api, "v2" if api == "youtubeAnalytics" else "v3")).execute()
+
+    try:
+        result = await anyio.to_thread.run_sync(run)
+    except HttpError as e:
+        err = from_http_error(e, acc.alias)
+        if write:
+            audit.record(acc.alias, method, target=target, units=units, ok=False, detail=str(err))
+        raise err from e
+    except YtError:
+        raise
+    if write:
+        audit.record(acc.alias, method, target=target, units=units, ok=True)
+    return result or {}
+
+
+async def _verify_channel(acc: Account, limits: Limits) -> None:
+    """Make sure the saved token still belongs to the channel this alias points at (1 unit, once per process)."""
+    quota.charge(project(), "channels.list", limits)
+
+    def run() -> dict:
+        return service(acc).channels().list(part="id", mine=True).execute()
+
+    try:
+        items = (await anyio.to_thread.run_sync(run)).get("items", [])
+    except HttpError as e:
+        raise from_http_error(e, acc.alias) from e
+    if not items or items[0]["id"] != acc.channel_id:
+        raise AccountError(
+            f"The saved login for '{acc.alias}' no longer points at channel {acc.channel_id}. "
+            f"Run `mcyt auth add {acc.alias}` and pick the right channel."
+        )
+    _verified.add(acc.alias)

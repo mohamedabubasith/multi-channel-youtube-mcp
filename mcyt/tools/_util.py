@@ -1,0 +1,28 @@
+"""Small helpers shared by tool modules."""
+
+from __future__ import annotations
+
+import re
+
+_DUR = re.compile(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?")
+
+
+def iso_seconds(duration: str) -> int:
+    """'PT1M5S' -> 65. Returns 0 for empty or live ('P0D')."""
+    m = _DUR.fullmatch(duration or "")
+    if not m:
+        return 0
+    d, h, mi, s = (int(x) if x else 0 for x in m.groups())
+    return ((d * 24 + h) * 60 + mi) * 60 + s
+
+
+def uploads_playlist(channel_id: str) -> str:
+    """Every channel's uploads playlist id is its channel id with 'UC' replaced by 'UU'."""
+    return "UU" + channel_id[2:]
+
+
+def as_int(v: object) -> int:
+    try:
+        return int(v)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
