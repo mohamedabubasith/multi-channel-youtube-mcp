@@ -50,6 +50,8 @@ def main() -> None:
     a.add_argument("--members", action="store_true", help="Also allow reading channel members (memberships)")
     a.add_argument("--no-browser", action="store_true", help="Print the sign-in link instead of opening it")
     auth.add_parser("list", help="List added channels")
+    auth.add_parser("export", help="Print one secret line with all logins, to move them to a server")
+    auth.add_parser("import", help="Read a line from `mcyt auth export` (stdin) and save those logins here")
     r = auth.add_parser("remove", help="Forget a channel and delete its saved login")
     r.add_argument("alias")
 
@@ -79,6 +81,17 @@ def _auth(args: argparse.Namespace) -> None:
 
         acc = sign_in(args.alias, monetary=args.revenue, members=args.members, open_browser=not args.no_browser)
         print(f"Added '{acc.alias}': {acc.title} ({acc.channel_id})")
+    elif args.action == "export":
+        from .auth.store import export_bundle
+
+        print(export_bundle())
+        print("This line is a secret (it can act as your channels). Paste it only into `mcyt auth import`.",
+              file=sys.stderr)
+    elif args.action == "import":
+        from .auth.store import import_bundle
+
+        print("Paste the line from `mcyt auth export`, then press Enter:", file=sys.stderr)
+        print("Imported: " + ", ".join(import_bundle(sys.stdin.readline())))
     elif args.action == "list":
         accs = load_accounts()
         if not accs:

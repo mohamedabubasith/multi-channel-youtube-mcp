@@ -99,3 +99,15 @@ def test_error_hints():
     assert isinstance(e, QuotaError) and "midnight Pacific" in str(e)
     assert "mcyt auth add main" in str(from_http_error(_HttpErr("insufficientPermissions"), "main"))
     assert "In production" in str(from_http_error(Exception("invalid_grant: Token has been expired"), "main"))
+
+
+def test_export_import_moves_logins(tmp_path, monkeypatch, channel):
+    from mcyt.auth.store import export_bundle, import_bundle, load_accounts, load_token
+
+    (tmp_path / "cfg" / "client_secret.json").write_text('{"installed": {"client_id": "x"}}')
+    line = export_bundle()
+    monkeypatch.setenv("MCYT_CONFIG_DIR", str(tmp_path / "server"))
+    assert load_accounts() == {}
+    assert import_bundle(line) == ["main"]
+    assert load_token("main") == '{"token": "x"}' and load_accounts()["main"].channel_id.startswith("UC")
+    assert (tmp_path / "server" / "client_secret.json").stat().st_mode & 0o777 == 0o600

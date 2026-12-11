@@ -130,3 +130,49 @@ def delete_token(alias: str) -> None:
         keyring.delete_password(APP, alias)
     except keyring.errors.PasswordDeleteError:
         pass
+
+
+# --- moving logins to a server -----------------------------------------------------------------------------------
+
+def export_bundle() -> str:
+    """One line holding the OAuth client and every channel's login, to paste into `mcyt auth import` on a server.
+    It is a secret: whoever has it can act as your channels."""
+    import base64
+
+    from ..config import client_secret_path
+
+    accounts = load_accounts()
+    if not accounts:
+        raise AccountError("No channels to export. Run `mcyt auth add <alias>` first.")
+    tokens = {a: load_token(a) for a in accounts}
+    missing = [a for a, t in tokens.items() if not t]
+    if missing:
+        raise AccountError(f"No saved login for: {', '.join(missing)}. Run `mcyt auth add` for them first.")
+    cs = client_secret_path()
+    body = {"v": 1, "client_secret": cs.read_text() if cs.exists() else "",
+            "accounts": [asdict(a) for a in accounts.values()], "tokens": tokens}
+    return "mcyt1:" + base64.b64encode(json.dumps(body).encode()).decode()
+
+
+def import_bundle(line: str) -> list[str]:
+    import base64
+
+    from ..config import client_secret_path
+
+    line = line.strip()
+    if not line.startswith("mcyt1:"):
+        raise AccountError("That is not an export from `mcyt auth export` (it should start with 'mcyt1:').")
+    body = json.loads(base64.b64decode(line[6:]))
+    if body.get("client_secret"):
+        cs = client_secret_path()
+        cs.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(cs, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(body["client_secret"])
+    accounts = load_accounts()
+    for raw in body["accounts"]:
+        acc = Account(**raw)
+        save_token(acc.alias, body["tokens"][acc.alias])
+        accounts[acc.alias] = acc
+    _save_accounts(accounts)
+    return sorted(a["alias"] for a in body["accounts"])
