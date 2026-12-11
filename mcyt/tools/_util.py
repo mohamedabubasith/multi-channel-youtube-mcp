@@ -26,3 +26,33 @@ def as_int(v: object) -> int:
         return int(v)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return 0
+
+
+# Fields YouTube lets us write, per resource and part. An update replaces the whole part, so every writable field of
+# that part is always sent (omitting one would reset it).
+WRITABLE = {
+    "videos": {
+        "snippet": ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage"),
+        "status": ("privacyStatus", "publishAt", "selfDeclaredMadeForKids", "containsSyntheticMedia", "embeddable",
+                   "license", "publicStatsViewable"),
+        "paidProductPlacementDetails": ("hasPaidProductPlacement",),
+    },
+    "playlists": {
+        "snippet": ("title", "description", "defaultLanguage"),
+        "status": ("privacyStatus",),
+    },
+}
+
+
+def writable(resource: str, item: dict, parts: list[str]) -> dict:
+    """The writable subset of a resource as returned by list(), for the given parts."""
+    out: dict = {}
+    for part in parts:
+        src = item.get(part, {})
+        if resource == "videos" and part == "status" and "selfDeclaredMadeForKids" not in src and "madeForKids" in src:
+            src = {**src, "selfDeclaredMadeForKids": src["madeForKids"]}
+        keep = {k: src[k] for k in WRITABLE[resource][part] if k in src}
+        if part == "status" and keep.get("privacyStatus") != "private":
+            keep.pop("publishAt", None)  # YouTube only accepts publishAt on private videos
+        out[part] = keep
+    return out

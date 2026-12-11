@@ -1,4 +1,5 @@
-"""The local SQLite database: quota ledger and audit log (more tables come with later features)."""
+"""The local SQLite database: quota ledger, audit log, planned changes (preview/apply/undo), upload fingerprints
+and comment replies (no double replies)."""
 
 from __future__ import annotations
 
@@ -25,6 +26,36 @@ CREATE TABLE IF NOT EXISTS audit (
     units INTEGER NOT NULL DEFAULT 0,
     ok INTEGER NOT NULL,
     detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS changes (
+    id TEXT PRIMARY KEY,        -- short id the AI passes to yt_changes_apply / yt_changes_undo
+    ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    channel TEXT NOT NULL,
+    resource TEXT NOT NULL,     -- videos | playlists
+    target TEXT NOT NULL,       -- resource id
+    part TEXT NOT NULL,         -- parts sent with update
+    before TEXT NOT NULL,       -- JSON body before the change (what undo restores)
+    after TEXT NOT NULL,        -- JSON body to send
+    summary TEXT NOT NULL,
+    status TEXT NOT NULL,       -- planned | applied | undone | failed
+    applied_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    channel TEXT NOT NULL,
+    video_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    frames TEXT NOT NULL DEFAULT '',  -- perceptual frame hashes, space separated hex
+    duration_s REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS uploads_sha ON uploads(sha256);
+CREATE TABLE IF NOT EXISTS replies (
+    thread_id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 """
 

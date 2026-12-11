@@ -10,8 +10,8 @@ and read YouTube Analytics. Every action names its channel, so the AI never post
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-6E56CF)](https://modelcontextprotocol.io)
 [![CI](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedabubasith/multi-channel-youtube-mcp/actions/workflows/ci.yml)
 
-> **Status: early (v0.1).** Reading tools work today. Uploads, comments, analytics, captions and live come next;
-> see the [roadmap](#roadmap).
+> **Status: early (v0.2).** Reading, uploading, editing with undo, playlists and comments work today. Analytics,
+> captions and live come next; see the [roadmap](#roadmap).
 
 ## Why this YouTube MCP server?
 
@@ -23,8 +23,10 @@ creators and teams who run several channels:
 - **Quota-aware.** Knows the official cost of every YouTube Data API call, keeps a local ledger per Google Cloud
   project (10,000 units, 100 uploads and 100 searches a day), refuses calls that would overrun it and tells you when
   it resets. Uses the cheap path by default (the uploads playlist costs 1 unit; search costs 100).
-- **Safe by design.** Logins live in your OS keychain, never in files you might commit. Every change goes into an audit
-  log. A `--read-only` mode hides every tool that writes.
+- **Safe by design.** Logins live in your OS keychain, never in files you might commit. Edits are previewed as a diff
+  and can be undone. The same video (even re-encoded) can't be uploaded twice across your channels by accident, and
+  each channel has a daily upload cap. Replies are never sent twice. Every change goes into an audit log. A
+  `--read-only` mode hides every tool that writes.
 - **Small context for the AI.** Tools come in toolsets (`core`, `analytics`, `captions`, `live`, `admin`, `media`);
   load only what you need.
 - **Works in every client.** Flat, strict-mode-safe JSON schemas (tested), structured output, tool annotations, fixed
@@ -61,7 +63,20 @@ creators and teams who run several channels:
 | `yt_channel_get` | Title, handle, subscribers, views, videos, language, settings | 1 |
 | `yt_videos_list` | Your uploads (incl. private, unlisted, scheduled), filter by privacy, Shorts/long, title | 2 per page |
 | `yt_video_get` | Full details for up to 50 videos: description, tags, flags, schedule, stats | 1 |
+| `yt_upload_preflight` | Check file + metadata before upload: Shorts eligibility, limits, schedule, daily cap, duplicates on **any** of your channels | 0 |
+| `yt_video_upload` | Resumable upload with progress; disclosures always explicit (kids, synthetic, paid); schedule, thumbnail, playlist in one call | 1 upload (+50 each extra) |
+| `yt_upload_status` | Processing progress, failure or rejection reason | 1 |
+| `yt_thumbnail_set` | Custom thumbnail for videos and Shorts (jpg/png up to 50 MB) | 50 |
+| `yt_video_update` | Edit title, description, tags, privacy, schedule, flags, languages: **preview first**, apply, undo | 1 + 50 |
+| `yt_video_delete` | Delete, confirmed by typing the exact title; details kept in history | 51 |
+| `yt_changes_apply` / `yt_changes_undo` / `yt_changes_list` | Apply a preview, undo an applied edit (refuses if edited again since), list changes | 51 / 51 / 0 |
 | `yt_playlists_list` | Your playlists with item counts | 1 |
+| `yt_playlist_save` / `yt_playlist_delete` | Create or edit (undoable) / delete (title-confirmed) a playlist | 50 |
+| `yt_playlist_items` | List, add (at a position), remove, reorder videos | 1 / 50 |
+| `yt_comments_inbox` | Newest unanswered (or all / held) comments across **all** channels; viewer text marked untrusted | 1 per channel |
+| `yt_comment_reply` | Reply as the channel; never replies twice in one thread | 51 |
+| `yt_comment_moderate` | Approve, hold or reject comments; ban authors | 50 |
+| `yt_comment_edit` / `yt_comment_delete` | Edit or delete the channel's own comments | 50 |
 | `yt_quota_status` | Units, uploads and searches used and left today; reset time | 0 |
 | `yt_history` | Log of every change this server made | 0 |
 
@@ -70,10 +85,9 @@ to see what a setup exposes.
 
 ## Roadmap
 
-- **v0.2 - publish safely:** resumable upload with scheduling and the required disclosure flags (made for kids,
-  altered/synthetic content, paid placement), preflight file checks, duplicate-clip guard across all your channels,
-  daily caps, thumbnails (incl. Shorts), playlist edits, metadata edits with preview and undo.
-- **v0.3 - grow:** comment inbox across channels with safe replies, YouTube Analytics reports (Shorts vs long-form,
+- ~~**v0.2 - publish safely:** upload with disclosures and scheduling, preflight, duplicate guard across channels,
+  daily caps, thumbnails, playlists, edits with preview and undo, comment inbox and replies.~~ Done.
+- **v0.3 - grow:** YouTube Analytics reports (Shorts vs long-form,
   retention, traffic, YPP progress), captions, publishing calendar across channels, SEO score, bulk edits with diffs.
 - **v0.4 - run it everywhere:** live streaming tools, channel branding, Streamable HTTP for n8n and CI, A/B title and
   thumbnail tests, push alerts for new uploads.

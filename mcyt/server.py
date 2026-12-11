@@ -7,7 +7,7 @@ from mcp.types import ToolAnnotations
 
 from . import __version__
 from .config import Settings, load_settings
-from .tools import accounts, channels, playlists, quota, videos  # noqa: F401  (registers tools)
+from .tools import accounts, changes, channels, comments, playlists, publish, quota, videos  # noqa: F401  (registers tools)
 from .tools._registry import SPECS, Runtime
 
 INSTRUCTIONS = """\

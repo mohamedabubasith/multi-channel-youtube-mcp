@@ -69,6 +69,16 @@ def project() -> str:
     return "test-project" if service_factory is not None else project_id()
 
 
+async def prepare(channel: str, method: str, limits: Limits, *, api: str = "youtube", n: int = 1) -> tuple[Account, Any, int]:
+    """Resolve the channel, charge quota for ``n`` calls of ``method``, check the login once. Returns
+    (account, service, units charged). Use this when one action needs several thread hops (uploads)."""
+    acc = resolve(channel)
+    units = quota.charge(project(), method, limits, n=n) if api == "youtube" else 0
+    if acc.alias not in _verified and api == "youtube":
+        await _verify_channel(acc, limits)
+    return acc, service(acc, api, "v2" if api == "youtubeAnalytics" else "v3"), units
+
+
 async def call(
     channel: str,
     method: str,
@@ -81,16 +91,9 @@ async def call(
     n: int = 1,
 ) -> dict:
     """Run one API request for ``channel``. ``make_request(service)`` returns the request object."""
-    acc = resolve(channel)
-    units = quota.charge(project(), method, limits, n=n) if api == "youtube" else 0
-    if acc.alias not in _verified and api == "youtube":
-        await _verify_channel(acc, limits)
-
-    def run() -> dict:
-        return make_request(service(acc, api, "v2" if api == "youtubeAnalytics" else "v3")).execute()
-
+    acc, svc, units = await prepare(channel, method, limits, api=api, n=n)
     try:
-        result = await anyio.to_thread.run_sync(run)
+        result = await anyio.to_thread.run_sync(lambda: make_request(svc).execute())
     except HttpError as e:
         err = from_http_error(e, acc.alias)
         if write:
