@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- OAuth login for remote connectors (claude.ai, Claude Desktop, Claude phone app): dynamic client registration,
+  PKCE, a password-protected approval page, hashed tokens that survive restarts, refresh-token rotation, revoke.
+  The static bearer token keeps working. See docs/CLIENTS.md.
+- Client config examples install from GitHub.
+
 ## 0.5.1
 - Docker image: writable `/config` and `/data`, health check (curl), CI builds and smoke-tests the image.
 - `mcyt auth export` / `mcyt auth import`: move logins to a headless server by pasting one text block, no file copy.

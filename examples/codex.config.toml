@@ -1,4 +1,4 @@
 [mcp_servers.youtube]
 command = "uvx"
-args = ["multi-channel-youtube-mcp"]
+args = ["--from", "git+https://github.com/mohamedabubasith/multi-channel-youtube-mcp", "multi-channel-youtube-mcp"]
 tool_timeout_sec = 300

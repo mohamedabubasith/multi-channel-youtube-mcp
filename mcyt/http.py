@@ -44,7 +44,7 @@ class BearerAuth:
         await self.app(scope, receive, send)
 
 
-def build_app(server: MCPServer, *, host: str, token: str, public_url: str):
+def build_app(server: MCPServer, *, host: str, token: str, public_url: str, provider=None):
     @server.custom_route("/healthz", ["GET"])
     async def healthz(_: Request) -> Response:
         return JSONResponse({"ok": True})
@@ -62,8 +62,26 @@ def build_app(server: MCPServer, *, host: str, token: str, public_url: str):
                 await notify.send("video.published", v["channel"], f"Published: {v['title']}\n{v['url']}", v)
             return Response(status_code=204)
 
+    if provider:  # the SDK checks tokens on /mcp (OAuth or the static token); /login approves new connectors
+        from .connector import register_routes
+
+        register_routes(server, provider)
     app = server.streamable_http_app(stateless_http=True, json_response=True, host=host)
-    return BearerAuth(app, token) if token else app
+    return BearerAuth(app, token) if token and not provider else app
+
+
+def oauth_provider():
+    """OAuth login for claude.ai-style connectors: on when MCYT_PUBLIC_URL (https) and MCYT_HTTP_TOKEN are set.
+    The login password is MCYT_OAUTH_PASSWORD, or the HTTP token when that is unset."""
+    url, token = os.environ.get("MCYT_PUBLIC_URL", ""), os.environ.get("MCYT_HTTP_TOKEN", "")
+    if not (url.startswith("https://") and token) or os.environ.get("MCYT_OAUTH", "1") == "0":
+        return None
+    password = os.environ.get("MCYT_OAUTH_PASSWORD") or token
+    if len(password) < 12:
+        raise SystemExit("MCYT_OAUTH_PASSWORD is too short: use at least 12 characters.")
+    from .connector import Provider
+
+    return Provider(url, password, token)
 
 
 def _background(public_url: str) -> None:
@@ -83,7 +101,7 @@ def _background(public_url: str) -> None:
         time.sleep(3600)
 
 
-def serve(server: MCPServer, host: str, port: int) -> None:
+def serve(server: MCPServer, host: str, port: int, provider=None) -> None:
     import uvicorn
 
     token = os.environ.get("MCYT_HTTP_TOKEN", "")
@@ -92,6 +110,6 @@ def serve(server: MCPServer, host: str, port: int) -> None:
     if token and len(token) < 24:
         raise SystemExit("MCYT_HTTP_TOKEN is too short: use at least 24 random characters.")
     public_url = os.environ.get("MCYT_PUBLIC_URL", "")
-    app = build_app(server, host=host, token=token, public_url=public_url)
+    app = build_app(server, host=host, token=token, public_url=public_url, provider=provider)
     threading.Thread(target=_background, args=(public_url,), daemon=True, name="mcyt-background").start()
     uvicorn.run(app, host=host, port=port, log_level="info")

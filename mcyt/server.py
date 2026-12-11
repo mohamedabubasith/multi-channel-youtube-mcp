@@ -47,7 +47,7 @@ def selected(settings: Settings) -> list:
     ]
 
 
-def build_server(settings: Settings | None = None) -> MCPServer:
+def build_server(settings: Settings | None = None, **mcp_kwargs) -> MCPServer:
     settings = settings or load_settings()
     Runtime.settings = settings
     server = MCPServer(
@@ -56,6 +56,7 @@ def build_server(settings: Settings | None = None) -> MCPServer:
         version=__version__,
         instructions=INSTRUCTIONS,
         website_url="https://github.com/mohamedabubasith/multi-channel-youtube-mcp",
+        **mcp_kwargs,
     )
     for spec in sorted(selected(settings), key=lambda s: s.name):  # fixed order, as the spec asks
         server.add_tool(

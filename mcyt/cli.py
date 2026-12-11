@@ -14,13 +14,14 @@ def _serve(args: argparse.Namespace) -> None:
     from .server import build_server
 
     settings = load_settings(toolsets=args.toolsets, read_only=True if args.read_only else None)
-    server = build_server(settings)
     if args.transport == "stdio":
-        server.run("stdio")
+        build_server(settings).run("stdio")
     else:
-        from .http import serve
+        from .http import oauth_provider, serve
 
-        serve(server, args.host, args.port)
+        provider = oauth_provider()
+        kw = {"auth_server_provider": provider, "auth": provider.settings} if provider else {}
+        serve(build_server(settings, **kw), args.host, args.port, provider)
 
 
 def _serve_parser(p: argparse.ArgumentParser) -> None:
