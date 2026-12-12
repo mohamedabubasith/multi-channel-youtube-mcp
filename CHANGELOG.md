@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- `yt_video_upload` reads the altered or synthetic content label from YouTube's answer (`videos.list` never returns
+  it), logs it, and adds a warning when it differs from what was asked.
+- Uploads log every step with timings, and app log lines carry a timestamp.
+
 ## 0.7.1
 - Fix: calls running at the same time (two n8n flows at once) could fail with an SSL error, because the Google
   client shared one connection across threads. Every request now gets its own connection.

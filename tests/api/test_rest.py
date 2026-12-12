@@ -154,6 +154,7 @@ def test_multipart_upload_reports_real_privacy_and_cleans_up(api, channel, clip,
     d = r.json()["data"]
     assert d["video_id"] == "NEWVID" and d["privacy"] == "private"
     assert any("Asked for 'public'" in w for w in d["warnings"])
+    assert any("altered or synthetic content label = True" in w for w in d["warnings"])  # the answer had no label
     assert list((data_dir() / "incoming").iterdir()) == []
 
 

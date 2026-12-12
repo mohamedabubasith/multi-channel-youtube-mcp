@@ -332,6 +332,13 @@ async def _upload(
             f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
             "audit can only upload private videos."
         )
+    label = response.get("status", {}).get("containsSyntheticMedia")  # write answers echo it; videos.list never does
+    log.info("%s: altered/synthetic label asked=%s, YouTube answered=%s", tag, synthetic_media, label)
+    if bool(label) != synthetic_media:
+        warnings.append(
+            f"Asked for the altered or synthetic content label = {synthetic_media}, but YouTube answered {label}. "
+            "Check the video in YouTube Studio (Details > Altered content)."
+        )
     thumb = added = False
     if thumbnail_path:
         try:
