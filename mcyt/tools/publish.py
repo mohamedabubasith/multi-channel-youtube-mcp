@@ -117,7 +117,7 @@ async def _check(
     blocked, warn = _metadata_problems(title, description, tags, privacy, publish_at)
     warn += pr.notes
     if pr.size_bytes > MAX_VIDEO_BYTES:
-        blocked.append("File is larger than YouTube's 256 GB limit.")
+        blocked.append("File is larger than YouTube's 256 GiB (about 275 GB) limit.")
     if pr.probed and not pr.video_codec:
         blocked.append("The file has no video stream.")
     if pr.probed and not pr.audio_codec:
@@ -316,8 +316,8 @@ async def _upload(
     warnings = list(chk.warnings)
     if privacy != asked:
         warnings.append(
-            f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
-            "audit can only upload private videos."
+            f"Asked for '{asked}' but YouTube set '{privacy}'. This can happen because of channel/account settings or "
+            "other YouTube-side rules; check the video's privacy in YouTube Studio."
         )
     thumb = added = False
     if thumbnail_path:

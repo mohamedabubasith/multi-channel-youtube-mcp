@@ -29,7 +29,8 @@ def as_int(v: object) -> int:
 
 
 # Fields YouTube lets us write, per resource and part. An update replaces the whole part, so every writable field of
-# that part is always sent (omitting one would reset it).
+# that part is always sent. Omitting a field can reset it or leave YouTube's current default in effect, so callers
+# must send an explicit value for fields with policy meaning (e.g. paidProductPlacementDetails.hasPaidProductPlacement).
 WRITABLE = {
     "videos": {
         "snippet": ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage"),
