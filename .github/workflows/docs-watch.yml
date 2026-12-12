@@ -54,7 +54,7 @@ jobs:
     needs: sources
     if: needs.sources.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -78,6 +78,8 @@ jobs:
           mkdir -p .agent-sources .agent-out
           for p in ${{ matrix.pages }}; do cp "/tmp/sources/$p.txt" .agent-sources/ 2>/dev/null || echo "missing $p"; done
           ls .agent-sources
+          # One file with the area's code and a map of every API call: one read, not seventy.
+          python3 .github/agents/bundle.py ${{ matrix.area }} .agent-out/bundle.txt
       - run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
       - name: Audit (read-only)
         env:
@@ -141,6 +143,7 @@ jobs:
           OPENCODE_CONFIG: .github/agents/opencode.json
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
+          python3 .github/agents/bundle.py fix .agent-out/bundle.txt
           rm -rf .opencode opencode.json opencode.jsonc
           opencode run --pure --agent docs-fix -m "$MODEL" \
             "Fix the findings in .agent-out/audit.json whose status is outdated or policy-risk. Write .agent-out/report.md." \
