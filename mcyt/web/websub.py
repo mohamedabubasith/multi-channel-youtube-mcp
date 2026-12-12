@@ -15,8 +15,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 
-from .auth.store import load_accounts
-from .safety.state import db
+from ..auth.store import load_accounts
+from ..safety.state import db
 
 HUB = "https://pubsubhubbub.appspot.com/subscribe"
 LEASE_S = 10 * 24 * 3600  # the hub's maximum; we renew every 4 days
@@ -37,9 +37,16 @@ def _ours() -> dict[str, str]:
 def subscribe_all(callback: str, mode: str = "subscribe") -> dict[str, str]:
     out = {}
     for cid, alias in _ours().items():
-        form = urllib.parse.urlencode({"hub.callback": callback, "hub.topic": topic(cid), "hub.mode": mode,
-                                       "hub.verify": "async", "hub.secret": SECRET,
-                                       "hub.lease_seconds": LEASE_S}).encode()
+        form = urllib.parse.urlencode(
+            {
+                "hub.callback": callback,
+                "hub.topic": topic(cid),
+                "hub.mode": mode,
+                "hub.verify": "async",
+                "hub.secret": SECRET,
+                "hub.lease_seconds": LEASE_S,
+            }
+        ).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(HUB, data=form), timeout=15) as r:
                 out[alias] = f"accepted ({r.status})"
@@ -77,6 +84,13 @@ def new_videos(body: bytes, now: datetime | None = None) -> list[dict]:
         if now - datetime.fromisoformat(published.replace("Z", "+00:00")) > timedelta(days=2):
             continue
         if db().execute("INSERT OR IGNORE INTO websub_seen(video_id, channel) VALUES(?,?)", (vid, ours[cid])).rowcount:
-            out.append({"channel": ours[cid], "video_id": vid, "title": e.findtext("a:title", "", NS),
-                        "published": published, "url": f"https://www.youtube.com/watch?v={vid}"})
+            out.append(
+                {
+                    "channel": ours[cid],
+                    "video_id": vid,
+                    "title": e.findtext("a:title", "", NS),
+                    "published": published,
+                    "url": f"https://www.youtube.com/watch?v={vid}",
+                }
+            )
     return out

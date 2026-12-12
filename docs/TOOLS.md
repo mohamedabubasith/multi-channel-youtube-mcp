@@ -232,8 +232,9 @@ Check a video file and its metadata without uploading or using quota: file type,
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `channel` | string | required | Which channel: its alias from yt_accounts_list (e.g. 'main') or its channel id (UC...). |
-| `file_path` | string | required | Absolute path of the video file on this computer. |
 | `title` | string | required | Video title, 1-100 characters, no < or >. |
+| `file_path` | string | `""` | Absolute path of the video file on the server. Give this or video_url. |
+| `video_url` | string | `""` | https URL of the video; the server downloads it first (public addresses only, size cap MCYT_MEDIA_MAX_MB). Give this or file_path. |
 | `description` | string | `""` | Description, up to 5000 characters. |
 | `tags` | list of string | `[]` | Tags (keywords). All tags together must stay under 500 characters. |
 | `privacy` | private/unlisted/public | `"private"` | Who can see it. To schedule, use 'private' plus publish_at. |
@@ -298,12 +299,13 @@ Upload a video to one channel (resumable, with progress), with every required di
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `channel` | string | required | Which channel: its alias from yt_accounts_list (e.g. 'main') or its channel id (UC...). |
-| `file_path` | string | required | Absolute path of the video file on this computer. |
 | `title` | string | required | Video title, 1-100 characters, no < or >. |
 | `privacy` | private/unlisted/public | required | Who can see it. To schedule, use 'private' plus publish_at. |
 | `made_for_kids` | boolean | required | Made for kids? Required by law (COPPA); YouTube needs an explicit answer. |
 | `synthetic_media` | boolean | required | Altered or synthetic content: realistic AI-made or edited people, places or events. Required. |
 | `paid_product_placement` | boolean | required | Contains paid product placement, sponsorship or endorsement? Must be stated explicitly. |
+| `file_path` | string | `""` | Absolute path of the video file on the server. Give this or video_url. |
+| `video_url` | string | `""` | https URL of the video; the server downloads it first (public addresses only, size cap MCYT_MEDIA_MAX_MB). Give this or file_path. |
 | `description` | string | `""` | Description, up to 5000 characters. |
 | `tags` | list of string | `[]` | Tags (keywords). All tags together must stay under 500 characters. |
 | `category_id` | string | `"22"` | Category id (22 People & Blogs, 27 Education, 24 Entertainment, 25 News & Politics, 26 Howto & Style). |

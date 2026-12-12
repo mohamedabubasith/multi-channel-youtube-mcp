@@ -40,11 +40,7 @@ Manage several YouTube channels from one server.
 
 
 def selected(settings: Settings) -> list:
-    return [
-        s
-        for s in SPECS
-        if s.toolset in settings.toolsets and not (settings.read_only and s.write)
-    ]
+    return [s for s in SPECS if s.toolset in settings.toolsets and not (settings.read_only and s.write)]
 
 
 def build_server(settings: Settings | None = None, **mcp_kwargs) -> MCPServer:

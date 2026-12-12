@@ -4,27 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..auth.clients import project
+from ..models.quota import AuditEntry, Bucket, History, QuotaStatus
 from ..safety import audit
 from ..safety import quota as q
 from ._registry import Runtime, tool
-
-
-class Bucket(BaseModel):
-    used: int
-    limit: int
-    left: int
-
-
-class QuotaStatus(BaseModel):
-    day_pacific: str
-    resets_at: str
-    units: Bucket
-    uploads: Bucket
-    searches: Bucket
-    note: str
 
 
 @tool(title="Quota status", open_world=False)
@@ -41,20 +27,6 @@ async def yt_quota_status() -> QuotaStatus:
         searches=Bucket(**s["searches"]),
         note="Cheap: list calls 1 unit. Writes usually 50. Captions 200-450. Search 1 call of its 100/day bucket.",
     )
-
-
-class AuditEntry(BaseModel):
-    ts: str
-    channel: str
-    method: str
-    target: str
-    units: int
-    ok: bool
-    detail: str
-
-
-class History(BaseModel):
-    entries: list[AuditEntry]
 
 
 @tool(title="Change history", open_world=False)

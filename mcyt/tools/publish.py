@@ -3,27 +3,38 @@
 from __future__ import annotations
 
 import mimetypes
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 
 import anyio
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 from mcp.server.mcpserver import Context
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from .. import notify
 from ..auth.clients import call, prepare
 from ..auth.store import resolve
 from ..errors import YtError, from_http_error
+from ..media import fetch
 from ..media.probe import IMAGE_EXT, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, VIDEO_EXT, frame_hashes, probe, safe_path, sha256
+from ..models.publish import Check, ThumbResult, UploadResult, UploadStatus
 from ..safety import audit
 from ..safety.guards import check_upload, record_upload
 from ._registry import Channel, Runtime, tool
 
 CHUNK = 8 * 1024 * 1024
 
-FilePath = Annotated[str, Field(description="Absolute path of the video file on this computer.")]
+FilePath = Annotated[str, Field(description="Absolute path of the video file on the server. Give this or video_url.")]
+VideoUrl = Annotated[
+    str,
+    Field(
+        description="https URL of the video; the server downloads it first (public addresses only, size cap MCYT_MEDIA_MAX_MB). Give this or file_path."
+    ),
+]
+
 Title = Annotated[str, Field(min_length=1, max_length=100, description="Video title, 1-100 characters, no < or >.")]
 Description = Annotated[str, Field(max_length=5000, description="Description, up to 5000 characters.")]
 Tags = Annotated[list[str], Field(description="Tags (keywords). All tags together must stay under 500 characters.")]
@@ -45,23 +56,9 @@ PublishAt = Annotated[
 ]
 
 
-class Check(BaseModel):
-    ok: bool
-    blocked: list[str]
-    warnings: list[str]
-    file: str
-    size_mb: float
-    duration_s: float
-    width: int
-    height: int
-    video_codec: str
-    audio_codec: str
-    will_be_short: bool
-    sha256: str
-    quota_note: str
-
-
-def _metadata_problems(title: str, description: str, tags: list[str], privacy: str, publish_at: str) -> tuple[list, list]:
+def _metadata_problems(
+    title: str, description: str, tags: list[str], privacy: str, publish_at: str
+) -> tuple[list, list]:
     blocked, warn = [], []
     if "<" in title or ">" in title or "<" in description or ">" in description:
         blocked.append("YouTube rejects '<' and '>' in titles and descriptions.")
@@ -86,10 +83,34 @@ def _metadata_problems(title: str, description: str, tags: list[str], privacy: s
     return blocked, warn
 
 
-async def _check(channel: str, file_path: str, title: str, description: str, tags: list[str], privacy: str,
-                 publish_at: str, allow_duplicate: bool) -> tuple[Check, list[str]]:
+@asynccontextmanager
+async def _source(file_path: str, video_url: str):
+    """Yield (path, trusted): the server file, or a downloaded copy that is deleted afterwards."""
+    if bool(file_path) == bool(video_url):
+        raise YtError("Give exactly one of file_path or video_url.")
+    if file_path:
+        yield file_path, False
+        return
+    path = await anyio.to_thread.run_sync(fetch.download, video_url, VIDEO_EXT)
+    try:
+        yield str(path), True
+    finally:
+        path.unlink(missing_ok=True)
+
+
+async def _check(
+    channel: str,
+    file_path: str,
+    title: str,
+    description: str,
+    tags: list[str],
+    privacy: str,
+    publish_at: str,
+    allow_duplicate: bool,
+    trusted: bool = False,
+) -> tuple[Check, list[str]]:
     acc = resolve(channel)
-    path = safe_path(file_path, VIDEO_EXT, "Video file")
+    path = Path(file_path) if trusted else safe_path(file_path, VIDEO_EXT, "Video file")
     pr = await anyio.to_thread.run_sync(probe, path)
     digest = await anyio.to_thread.run_sync(sha256, path)
     frames = await anyio.to_thread.run_sync(frame_hashes, path, pr.duration_s)
@@ -107,19 +128,29 @@ async def _check(channel: str, file_path: str, title: str, description: str, tag
     blocked += g.blocked
     warn += g.warnings
     chk = Check(
-        ok=not blocked, blocked=blocked, warnings=warn, file=str(path), size_mb=round(pr.size_bytes / 1e6, 1),
-        duration_s=round(pr.duration_s, 2), width=pr.width, height=pr.height, video_codec=pr.video_codec,
-        audio_codec=pr.audio_codec, will_be_short=pr.short_eligible, sha256=digest,
+        ok=not blocked,
+        blocked=blocked,
+        warnings=warn,
+        file=str(path),
+        size_mb=round(pr.size_bytes / 1e6, 1),
+        duration_s=round(pr.duration_s, 2),
+        width=pr.width,
+        height=pr.height,
+        video_codec=pr.video_codec,
+        audio_codec=pr.audio_codec,
+        will_be_short=pr.short_eligible,
+        sha256=digest,
         quota_note="Upload uses 1 of the project's 100 uploads a day; a thumbnail adds 50 units, a playlist add 50.",
     )
     return chk, frames
 
 
-@tool(title="Check a video before upload", open_world=False)
+@tool(title="Check a video before upload")
 async def yt_upload_preflight(
     channel: Channel,
-    file_path: FilePath,
     title: Title,
+    file_path: FilePath = "",
+    video_url: VideoUrl = "",
     description: Description = "",
     tags: Tags = [],  # noqa: B006 - pydantic copies defaults
     privacy: Privacy = "private",
@@ -129,49 +160,94 @@ async def yt_upload_preflight(
     """Check a video file and its metadata without uploading or using quota: file type, size, length, resolution,
     whether it becomes a Short, title/tag/hashtag limits, schedule time, the channel's daily upload cap, and whether
     the same or a near-identical video was already uploaded to ANY of your channels."""
-    chk, _ = await _check(channel, file_path, title, description, tags, privacy, publish_at, allow_duplicate)
+    async with _source(file_path, video_url) as (path, trusted):
+        chk, _ = await _check(channel, path, title, description, tags, privacy, publish_at, allow_duplicate, trusted)
     return chk
-
-
-class UploadResult(BaseModel):
-    video_id: str
-    url: str
-    studio_url: str
-    privacy: str
-    publish_at: str
-    will_be_short: bool
-    thumbnail_set: bool
-    added_to_playlist: bool
-    warnings: list[str]
-    next_step: str
 
 
 @tool(title="Upload a video", write=True, idempotent=False)
 async def yt_video_upload(
     channel: Channel,
-    file_path: FilePath,
     title: Title,
     privacy: Privacy,
     made_for_kids: Kids,
     synthetic_media: Synthetic,
     paid_product_placement: Paid,
+    file_path: FilePath = "",
+    video_url: VideoUrl = "",
     description: Description = "",
     tags: Tags = [],  # noqa: B006
-    category_id: Annotated[str, Field(description="Category id (22 People & Blogs, 27 Education, 24 Entertainment, 25 News & Politics, 26 Howto & Style).")] = "22",
-    default_language: Annotated[str, Field(description="Language of title/description, BCP-47 like 'en' or 'ta'.")] = "",
+    category_id: Annotated[
+        str,
+        Field(
+            description="Category id (22 People & Blogs, 27 Education, 24 Entertainment, 25 News & Politics, 26 Howto & Style)."
+        ),
+    ] = "22",
+    default_language: Annotated[
+        str, Field(description="Language of title/description, BCP-47 like 'en' or 'ta'.")
+    ] = "",
     audio_language: Annotated[str, Field(description="Spoken language of the video, BCP-47 like 'en' or 'ta'.")] = "",
     publish_at: PublishAt = "",
     playlist_id: Annotated[str, Field(description="Add to this playlist after upload. Empty = none.")] = "",
     thumbnail_path: Annotated[str, Field(description="Custom thumbnail (jpg/png, up to 50 MB). Empty = none.")] = "",
     notify_subscribers: Annotated[bool, Field(description="Send the upload notification to subscribers.")] = True,
-    allow_duplicate: Annotated[bool, Field(description="Upload even if the same video is already on one of your channels.")] = False,
+    allow_duplicate: Annotated[
+        bool, Field(description="Upload even if the same video is already on one of your channels.")
+    ] = False,
     ctx: Context = None,
 ) -> UploadResult:
     """Upload a video to one channel (resumable, with progress), with every required disclosure set explicitly:
     made for kids, altered/synthetic content and paid placement. Can schedule (privacy 'private' + publish_at), add a
     thumbnail and a playlist in the same call. Runs the same checks as yt_upload_preflight first and refuses
     duplicates across all your channels and uploads over the channel's daily cap. Uses 1 of 100 daily uploads."""
-    chk, frames = await _check(channel, file_path, title, description, tags, privacy, publish_at, allow_duplicate)
+    async with _source(file_path, video_url) as (path, trusted):
+        return await _upload(
+            channel,
+            path,
+            trusted,
+            title,
+            privacy,
+            made_for_kids,
+            synthetic_media,
+            paid_product_placement,
+            description,
+            tags,
+            category_id,
+            default_language,
+            audio_language,
+            publish_at,
+            playlist_id,
+            thumbnail_path,
+            notify_subscribers,
+            allow_duplicate,
+            ctx,
+        )
+
+
+async def _upload(
+    channel,
+    file_path,
+    trusted,
+    title,
+    privacy,
+    made_for_kids,
+    synthetic_media,
+    paid_product_placement,
+    description,
+    tags,
+    category_id,
+    default_language,
+    audio_language,
+    publish_at,
+    playlist_id,
+    thumbnail_path,
+    notify_subscribers,
+    allow_duplicate,
+    ctx,
+) -> UploadResult:
+    chk, frames = await _check(
+        channel, file_path, title, description, tags, privacy, publish_at, allow_duplicate, trusted
+    )
     if not chk.ok:
         raise YtError("Upload refused: " + " ".join(chk.blocked))
     acc, svc, units = await prepare(channel, "videos.insert", Runtime.settings.limits)
@@ -189,12 +265,17 @@ async def yt_video_upload(
     }
     if publish_at:
         status["publishAt"] = publish_at
-    body = {"snippet": snippet, "status": status,
-            "paidProductPlacementDetails": {"hasPaidProductPlacement": paid_product_placement}}
+    body = {
+        "snippet": snippet,
+        "status": status,
+        "paidProductPlacementDetails": {"hasPaidProductPlacement": paid_product_placement},
+    }
     mime = mimetypes.guess_type(chk.file)[0] or "video/*"
     media = MediaFileUpload(chk.file, mimetype=mime, chunksize=CHUNK, resumable=True)
     request = svc.videos().insert(
-        part="snippet,status,paidProductPlacementDetails", body=body, media_body=media,
+        part="snippet,status,paidProductPlacementDetails",
+        body=body,
+        media_body=media,
         notifySubscribers=notify_subscribers,
     )
     response = None
@@ -207,58 +288,80 @@ async def yt_video_upload(
         err = from_http_error(e, acc.alias)
         audit.record(acc.alias, "videos.insert", target=chk.file, units=units, ok=False, detail=str(err))
         raise err from e
+    except (OSError, TimeoutError) as e:  # connection dropped mid-upload: no video was created
+        audit.record(acc.alias, "videos.insert", target=chk.file, units=units, ok=False, detail=f"network: {e}")
+        raise YtError(f"Upload interrupted by a network error ({e}). No video was created; try again.") from e
     vid = response["id"]
+    asked = privacy
+    privacy = response.get("status", {}).get("privacyStatus", privacy)  # what YouTube actually set
     audit.record(acc.alias, "videos.insert", target=vid, units=units, ok=True, detail=title)
     record_upload(acc.alias, vid, title, chk.sha256, frames, chk.duration_s)
     warnings = list(chk.warnings)
+    if privacy != asked:
+        warnings.append(
+            f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
+            "audit can only upload private videos."
+        )
     thumb = added = False
     if thumbnail_path:
         try:
             await _set_thumbnail(channel, vid, thumbnail_path)
             thumb = True
         except YtError as e:
-            warnings.append(f"Video uploaded, but the thumbnail failed: {e}. Retry with yt_thumbnail_set after processing.")
+            warnings.append(
+                f"Video uploaded, but the thumbnail failed: {e}. Retry with yt_thumbnail_set after processing."
+            )
     if playlist_id:
         try:
-            await call(channel, "playlistItems.insert", lambda s: s.playlistItems().insert(
-                part="snippet", body={"snippet": {"playlistId": playlist_id,
-                                                  "resourceId": {"kind": "youtube#video", "videoId": vid}}}),
-                Runtime.settings.limits, write=True, target=f"{playlist_id}+{vid}")
+            await call(
+                channel,
+                "playlistItems.insert",
+                lambda s: s.playlistItems().insert(
+                    part="snippet",
+                    body={
+                        "snippet": {"playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": vid}}
+                    },
+                ),
+                Runtime.settings.limits,
+                write=True,
+                target=f"{playlist_id}+{vid}",
+            )
             added = True
         except YtError as e:
             warnings.append(f"Video uploaded, but adding it to the playlist failed: {e}")
     when = f", goes public {publish_at}" if publish_at else ""
-    await notify.send("video.uploaded", acc.alias, f"Uploaded to {acc.title}: {title} ({privacy}{when})\n"
-                      f"https://www.youtube.com/watch?v={vid}",
-                      {"video_id": vid, "title": title, "privacy": privacy, "publish_at": publish_at,
-                       "short": chk.will_be_short})
+    await notify.send(
+        "video.uploaded",
+        acc.alias,
+        f"Uploaded to {acc.title}: {title} ({privacy}{when})\n" f"https://www.youtube.com/watch?v={vid}",
+        {"video_id": vid, "title": title, "privacy": privacy, "publish_at": publish_at, "short": chk.will_be_short},
+    )
     return UploadResult(
-        video_id=vid, url=f"https://www.youtube.com/watch?v={vid}",
-        studio_url=f"https://studio.youtube.com/video/{vid}/edit", privacy=privacy, publish_at=publish_at,
-        will_be_short=chk.will_be_short, thumbnail_set=thumb, added_to_playlist=added, warnings=warnings,
+        video_id=vid,
+        url=f"https://www.youtube.com/watch?v={vid}",
+        studio_url=f"https://studio.youtube.com/video/{vid}/edit",
+        privacy=privacy,
+        publish_at=publish_at,
+        will_be_short=chk.will_be_short,
+        thumbnail_set=thumb,
+        added_to_playlist=added,
+        warnings=warnings,
         next_step="YouTube is processing the video; check with yt_upload_status before relying on it.",
     )
 
 
-class UploadStatus(BaseModel):
-    video_id: str
-    upload_status: str
-    processing_status: str
-    processing_percent: int
-    time_left_s: int
-    failure_reason: str
-    rejection_reason: str
-    privacy: str
-    publish_at: str
-    url: str
-
-
 @tool(title="Upload processing status")
-async def yt_upload_status(channel: Channel, video_id: Annotated[str, Field(description="The uploaded video's id.")]) -> UploadStatus:
+async def yt_upload_status(
+    channel: Channel, video_id: Annotated[str, Field(description="The uploaded video's id.")]
+) -> UploadStatus:
     """Check whether YouTube finished processing an upload, and why it failed or was rejected if it did
     (duplicate, copyright, length, terms). 1 quota unit."""
-    res = await call(channel, "videos.list", lambda s: s.videos().list(part="status,processingDetails", id=video_id),
-                     Runtime.settings.limits)
+    res = await call(
+        channel,
+        "videos.list",
+        lambda s: s.videos().list(part="status,processingDetails", id=video_id),
+        Runtime.settings.limits,
+    )
     items = res.get("items", [])
     if not items:
         raise YtError(f"Video {video_id} not found on this channel.")
@@ -266,13 +369,20 @@ async def yt_upload_status(channel: Channel, video_id: Annotated[str, Field(desc
     prog = pd.get("processingProgress", {})
     total = int(prog.get("partsTotal") or 0)
     return UploadStatus(
-        video_id=video_id, upload_status=st.get("uploadStatus", ""),
+        video_id=video_id,
+        upload_status=st.get("uploadStatus", ""),
         processing_status=pd.get("processingStatus", ""),
-        processing_percent=int(100 * int(prog.get("partsProcessed") or 0) / total) if total else (
-            100 if pd.get("processingStatus") == "succeeded" else 0),
-        time_left_s=int(prog.get("timeLeftMs") or 0) // 1000, failure_reason=st.get("failureReason", ""),
-        rejection_reason=st.get("rejectionReason", ""), privacy=st.get("privacyStatus", ""),
-        publish_at=st.get("publishAt", ""), url=f"https://www.youtube.com/watch?v={video_id}",
+        processing_percent=(
+            int(100 * int(prog.get("partsProcessed") or 0) / total)
+            if total
+            else (100 if pd.get("processingStatus") == "succeeded" else 0)
+        ),
+        time_left_s=int(prog.get("timeLeftMs") or 0) // 1000,
+        failure_reason=st.get("failureReason", ""),
+        rejection_reason=st.get("rejectionReason", ""),
+        privacy=st.get("privacyStatus", ""),
+        publish_at=st.get("publishAt", ""),
+        url=f"https://www.youtube.com/watch?v={video_id}",
     )
 
 
@@ -281,24 +391,31 @@ async def _set_thumbnail(channel: str, video_id: str, image_path: str) -> None:
     if path.stat().st_size > MAX_IMAGE_BYTES:
         raise YtError("Thumbnail is larger than 50 MB.")
     mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
-    await call(channel, "thumbnails.set",
-               lambda s: s.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(path), mimetype=mime)),
-               Runtime.settings.limits, write=True, target=video_id)
-
-
-class ThumbResult(BaseModel):
-    video_id: str
-    thumbnail_set: bool
-    note: str
+    await call(
+        channel,
+        "thumbnails.set",
+        lambda s: s.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(path), mimetype=mime)),
+        Runtime.settings.limits,
+        write=True,
+        target=video_id,
+    )
 
 
 @tool(title="Set a custom thumbnail", write=True)
 async def yt_thumbnail_set(
     channel: Channel,
     video_id: Annotated[str, Field(description="Video to change.")],
-    image_path: Annotated[str, Field(description="Absolute path of a jpg or png, up to 50 MB. 1280x720 for normal videos; Shorts thumbnails work once processing is done.")],
+    image_path: Annotated[
+        str,
+        Field(
+            description="Absolute path of a jpg or png, up to 50 MB. 1280x720 for normal videos; Shorts thumbnails work once processing is done."
+        ),
+    ],
 ) -> ThumbResult:
     """Set a custom thumbnail on a video or Short. Needs a phone-verified channel. 50 quota units."""
     await _set_thumbnail(channel, video_id, image_path)
-    return ThumbResult(video_id=video_id, thumbnail_set=True,
-                       note="YouTube may take a few minutes to show the new thumbnail everywhere.")
+    return ThumbResult(
+        video_id=video_id,
+        thumbnail_set=True,
+        note="YouTube may take a few minutes to show the new thumbnail everywhere.",
+    )

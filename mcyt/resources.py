@@ -37,7 +37,8 @@ def register(server: MCPServer, write: bool) -> None:
         steps = (
             "Draft a short, friendly reply for each real question and show the drafts before sending with "
             "yt_comment_reply. Suggest yt_comment_moderate for clear spam."
-            if write else "Draft replies only; this server is read-only."
+            if write
+            else "Draft replies only; this server is read-only."
         )
         return (
             f"Open yt_comments_inbox channels=['{channel}'] show=unanswered.\n"
@@ -46,6 +47,7 @@ def register(server: MCPServer, write: bool) -> None:
         )
 
     if write:
+
         @server.prompt(title="Publish a Short")
         def publish_short(channel: str, file_path: str, topic: str) -> str:
             """Check, describe and upload a Short safely: preflight, SEO score, then upload as private or scheduled."""

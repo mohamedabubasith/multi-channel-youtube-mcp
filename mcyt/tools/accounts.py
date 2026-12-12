@@ -2,24 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
-
 from ..auth.store import load_accounts, load_token
+from ..models.accounts import AccountInfo, AccountsList
 from ._registry import tool
-
-
-class AccountInfo(BaseModel):
-    alias: str
-    channel_id: str
-    title: str
-    signed_in: bool
-    analytics_access: bool
-    revenue_access: bool
-
-
-class AccountsList(BaseModel):
-    channels: list[AccountInfo]
-    how_to_add: str
 
 
 @tool(title="List channels", open_world=False)

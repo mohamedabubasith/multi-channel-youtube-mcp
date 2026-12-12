@@ -111,6 +111,8 @@ subscribes to YouTube's push feed (WebSub) for every channel, so new videos trig
 | `MCYT_OAUTH_PASSWORD` | Password typed on the connector login page (12+ characters; default `MCYT_HTTP_TOKEN`) |
 | `MCYT_OAUTH_REDIRECTS` | Extra allowed OAuth redirect prefixes (https only), comma separated |
 | `MCYT_OAUTH` | `0` turns the OAuth login off |
+| `MCYT_SERVE` | HTTP mode: `mcp` (default), `api` (REST only) or `both`; see [REST.md](REST.md) |
+| `MCYT_MEDIA_MAX_MB` | Size cap for videos sent to the REST API or downloaded from `video_url` (default 2048) |
 | `MCYT_TELEGRAM_BOT_TOKEN` | Optional: send notices through this Telegram bot |
 | `MCYT_TELEGRAM_CHAT_ID` / `MCYT_TELEGRAM_CHAT_ID_<ALIAS>` | Chat for notices (default / per channel) |
 | `MCYT_WEBHOOK_URL` | Optional: POST every notice as JSON here (e.g. an n8n flow that cross-posts to Instagram) |

@@ -4,16 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from .. import notify
+from ..models.notices import NoticeTest
 from ._registry import tool
-
-
-class NoticeTest(BaseModel):
-    configured: dict[str, bool]
-    results: dict[str, str]
-    note: str
 
 
 @tool(title="Send a test notice", write=True, idempotent=False)
@@ -26,6 +21,12 @@ async def yt_notify_test(
     alias = channel.strip().lower()
     conf = notify.configured(alias)
     res = await notify.send("test", alias, "Test notice from multi-channel-youtube-mcp.", {"test": True})
-    note = "" if any(conf.values()) else ("Nothing configured. Set MCYT_TELEGRAM_BOT_TOKEN and MCYT_TELEGRAM_CHAT_ID, "
-                                          "and/or MCYT_WEBHOOK_URL, in the server's environment.")
+    note = (
+        ""
+        if any(conf.values())
+        else (
+            "Nothing configured. Set MCYT_TELEGRAM_BOT_TOKEN and MCYT_TELEGRAM_CHAT_ID, "
+            "and/or MCYT_WEBHOOK_URL, in the server's environment."
+        )
+    )
     return NoticeTest(configured=conf, results=res, note=note)

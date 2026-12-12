@@ -1,5 +1,5 @@
-"""HTTP mode: the same server over Streamable HTTP (stateless, JSON responses) for n8n, GitHub Actions or a remote
-client, protected by a bearer token. Also serves the WebSub callback and runs the hourly A/B tick."""
+"""HTTP mode: MCP over Streamable HTTP (stateless, JSON responses) and/or the REST API, chosen with MCYT_SERVE,
+protected by a bearer token. Also serves the WebSub callback and runs the hourly A/B tick."""
 
 from __future__ import annotations
 
@@ -11,14 +11,18 @@ import os
 import threading
 import time
 
+from fastapi import FastAPI
 from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
-from . import notify, websub
+from .. import notify
+from . import websub
+from .api.app import create_api
 
 log = logging.getLogger(__name__)
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
+MODES = ("mcp", "api", "both")
 
 
 def _loopback(host: str) -> bool:
@@ -29,28 +33,45 @@ def _loopback(host: str) -> bool:
 
 
 class BearerAuth:
-    """ASGI wrapper: every path except /healthz and /websub needs `Authorization: Bearer <MCYT_HTTP_TOKEN>`."""
+    """ASGI wrapper for the MCP app when there is no OAuth: every request needs `Authorization: Bearer <token>`."""
 
     def __init__(self, app, token: str) -> None:
         self.app, self.expected = app, f"Bearer {token}".encode()
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and scope["path"] not in ("/healthz", "/websub"):
+        if scope["type"] == "http":
             got = dict(scope.get("headers") or []).get(b"authorization", b"")
             if not hmac.compare_digest(got, self.expected):
-                await JSONResponse({"error": "missing or wrong bearer token"}, status_code=401,
-                                   headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
+                await JSONResponse(
+                    {"error": "missing or wrong bearer token"}, status_code=401, headers={"WWW-Authenticate": "Bearer"}
+                )(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
 
-def build_app(server: MCPServer, *, host: str, token: str, public_url: str, provider=None):
-    @server.custom_route("/healthz", ["GET"])
-    async def healthz(_: Request) -> Response:
-        return JSONResponse({"ok": True})
+def serve_mode() -> str:
+    """MCYT_SERVE: `mcp` (default) serves /mcp for AI clients, `api` the REST API, `both` serves both."""
+    mode = os.environ.get("MCYT_SERVE", "mcp").strip().lower()
+    if mode not in MODES:
+        raise SystemExit(f"MCYT_SERVE must be one of {', '.join(MODES)}; got '{mode}'.")
+    return mode
+
+
+def build_app(server: MCPServer, *, host: str, token: str, public_url: str, provider=None, mode: str = "mcp"):
+    """One ASGI app: FastAPI at the root (/healthz, /websub, and the REST API when enabled), with the MCP app
+    (/mcp, and the claude.ai login when OAuth is on) mounted underneath when enabled."""
+    if mode in ("api", "both"):
+        app = create_api(server, token=token, provider=provider, public_url=public_url)
+    else:
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict:
+        return {"ok": True, "serve": mode}
 
     if public_url:
-        @server.custom_route("/websub", ["GET", "POST"])
+
+        @app.api_route("/websub", methods=["GET", "POST"], include_in_schema=False)
         async def websub_cb(req: Request) -> Response:
             if req.method == "GET":
                 challenge = websub.verify_get(dict(req.query_params))
@@ -62,12 +83,15 @@ def build_app(server: MCPServer, *, host: str, token: str, public_url: str, prov
                 await notify.send("video.published", v["channel"], f"Published: {v['title']}\n{v['url']}", v)
             return Response(status_code=204)
 
-    if provider:  # the SDK checks tokens on /mcp (OAuth or the static token); /login approves new connectors
-        from .connector import register_routes
+    if mode in ("mcp", "both"):
+        if provider:  # the SDK checks tokens on /mcp (OAuth or the static token); /login approves new connectors
+            from .oauth import register_routes
 
-        register_routes(server, provider)
-    app = server.streamable_http_app(stateless_http=True, json_response=True, host=host)
-    return BearerAuth(app, token) if token and not provider else app
+            register_routes(server, provider)
+        mcp_app = server.streamable_http_app(stateless_http=True, json_response=True, host=host)
+        app.router.lifespan_context = lambda _: mcp_app.router.lifespan_context(mcp_app)
+        app.mount("/", BearerAuth(mcp_app, token) if token and not provider else mcp_app)
+    return app
 
 
 def oauth_provider():
@@ -79,14 +103,14 @@ def oauth_provider():
     password = os.environ.get("MCYT_OAUTH_PASSWORD") or token
     if len(password) < 12:
         raise SystemExit("MCYT_OAUTH_PASSWORD is too short: use at least 12 characters.")
-    from .connector import Provider
+    from .oauth import Provider
 
     return Provider(url, password, token)
 
 
 def _background(public_url: str) -> None:
     """Hourly: rotate A/B tests. Every 4 days (and at start): renew WebSub subscriptions."""
-    from .tools.abtest import tick
+    from ..tools.abtest import tick
 
     last_sub = 0.0
     while True:
@@ -106,10 +130,14 @@ def serve(server: MCPServer, host: str, port: int, provider=None) -> None:
 
     token = os.environ.get("MCYT_HTTP_TOKEN", "")
     if not token and not _loopback(host):
-        raise SystemExit(f"Refusing to listen on {host} without a token: set MCYT_HTTP_TOKEN (e.g. `openssl rand -hex 32`).")
+        raise SystemExit(
+            f"Refusing to listen on {host} without a token: set MCYT_HTTP_TOKEN (e.g. `openssl rand -hex 32`)."
+        )
     if token and len(token) < 24:
         raise SystemExit("MCYT_HTTP_TOKEN is too short: use at least 24 random characters.")
     public_url = os.environ.get("MCYT_PUBLIC_URL", "")
-    app = build_app(server, host=host, token=token, public_url=public_url, provider=provider)
+    mode = serve_mode()
+    app = build_app(server, host=host, token=token, public_url=public_url, provider=provider, mode=mode)
+    log.info("serving: %s", mode)
     threading.Thread(target=_background, args=(public_url,), daemon=True, name="mcyt-background").start()
     uvicorn.run(app, host=host, port=port, log_level="info")

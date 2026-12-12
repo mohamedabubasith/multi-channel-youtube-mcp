@@ -4,30 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..auth.clients import call
 from ..auth.store import resolve
 from ..errors import YtError
+from ..models.playlists import Item, ItemsResult, Playlist, PlaylistDeleted, PlaylistPage, PlaylistSaved
 from ..safety import changes as ch
 from ._registry import Channel, PageToken, Runtime, tool
 from ._util import as_int, writable
 from .changes import apply_change
-
-
-class Playlist(BaseModel):
-    playlist_id: str
-    title: str
-    description: str
-    privacy: str
-    item_count: int
-    url: str
-
-
-class PlaylistPage(BaseModel):
-    channel: str
-    playlists: list[Playlist]
-    next_page_token: str
 
 
 @tool(title="List playlists")
@@ -62,13 +48,6 @@ async def yt_playlists_list(
 
 # --- writing --------------------------------------------------------------------------------------------------------
 
-class PlaylistSaved(BaseModel):
-    playlist_id: str
-    created: bool
-    url: str
-    change_id: str
-    note: str
-
 
 @tool(title="Create or edit a playlist", write=True, idempotent=False)
 async def yt_playlist_save(
@@ -83,29 +62,45 @@ async def yt_playlist_save(
     acc = resolve(channel)
     body = {"snippet": {"title": title, "description": description}, "status": {"privacyStatus": privacy}}
     if not playlist_id:
-        res = await call(channel, "playlists.insert", lambda s: s.playlists().insert(part="snippet,status", body=body),
-                         Runtime.settings.limits, write=True, target=title)
+        res = await call(
+            channel,
+            "playlists.insert",
+            lambda s: s.playlists().insert(part="snippet,status", body=body),
+            Runtime.settings.limits,
+            write=True,
+            target=title,
+        )
         pid = res["id"]
-        return PlaylistSaved(playlist_id=pid, created=True, url=f"https://www.youtube.com/playlist?list={pid}",
-                             change_id="", note="Created.")
-    res = await call(channel, "playlists.list", lambda s: s.playlists().list(part="snippet,status", id=playlist_id),
-                     Runtime.settings.limits)
+        return PlaylistSaved(
+            playlist_id=pid,
+            created=True,
+            url=f"https://www.youtube.com/playlist?list={pid}",
+            change_id="",
+            note="Created.",
+        )
+    res = await call(
+        channel,
+        "playlists.list",
+        lambda s: s.playlists().list(part="snippet,status", id=playlist_id),
+        Runtime.settings.limits,
+    )
     items = res.get("items", [])
     if not items:
         raise YtError(f"Playlist {playlist_id} not found on this channel.")
     before = writable("playlists", items[0], ["snippet", "status"])
-    after = {"snippet": {**before["snippet"], "title": title, "description": description},
-             "status": {"privacyStatus": privacy}}
+    after = {
+        "snippet": {**before["snippet"], "title": title, "description": description},
+        "status": {"privacyStatus": privacy},
+    }
     c = ch.plan(acc.alias, "playlists", playlist_id, "snippet,status", before, after)
     await apply_change(c)
-    return PlaylistSaved(playlist_id=playlist_id, created=False,
-                         url=f"https://www.youtube.com/playlist?list={playlist_id}", change_id=c.id,
-                         note=f"Updated. Undo with yt_changes_undo change_id={c.id}.")
-
-
-class PlaylistDeleted(BaseModel):
-    playlist_id: str
-    deleted: bool
+    return PlaylistSaved(
+        playlist_id=playlist_id,
+        created=False,
+        url=f"https://www.youtube.com/playlist?list={playlist_id}",
+        change_id=c.id,
+        note=f"Updated. Undo with yt_changes_undo change_id={c.id}.",
+    )
 
 
 @tool(title="Delete a playlist", write=True, destructive=True)
@@ -115,32 +110,24 @@ async def yt_playlist_delete(
     confirm_title: Annotated[str, Field(description="Type the playlist's exact title to confirm.")],
 ) -> PlaylistDeleted:
     """Delete a playlist. The videos in it are not deleted. Needs the exact title as confirmation. 51 quota units."""
-    res = await call(channel, "playlists.list", lambda s: s.playlists().list(part="snippet", id=playlist_id),
-                     Runtime.settings.limits)
+    res = await call(
+        channel, "playlists.list", lambda s: s.playlists().list(part="snippet", id=playlist_id), Runtime.settings.limits
+    )
     items = res.get("items", [])
     if not items:
         raise YtError(f"Playlist {playlist_id} not found on this channel.")
     current = items[0]["snippet"]["title"]
     if confirm_title.strip() != current.strip():
-        raise YtError(f"Not deleted: confirm_title must be exactly \"{current}\".")
-    await call(channel, "playlists.delete", lambda s: s.playlists().delete(id=playlist_id), Runtime.settings.limits,
-               write=True, target=playlist_id)
+        raise YtError(f'Not deleted: confirm_title must be exactly "{current}".')
+    await call(
+        channel,
+        "playlists.delete",
+        lambda s: s.playlists().delete(id=playlist_id),
+        Runtime.settings.limits,
+        write=True,
+        target=playlist_id,
+    )
     return PlaylistDeleted(playlist_id=playlist_id, deleted=True)
-
-
-class Item(BaseModel):
-    item_id: str
-    video_id: str
-    title: str
-    position: int
-
-
-class ItemsResult(BaseModel):
-    playlist_id: str
-    action: str
-    items: list[Item]
-    next_page_token: str
-    note: str
 
 
 @tool(title="Playlist items: list, add, remove, move", write=True, idempotent=False)
@@ -157,28 +144,65 @@ async def yt_playlist_items(
     new position. list: 1 unit per 50; add/remove/move: 50 units."""
     lim = Runtime.settings.limits
     if action == "list":
-        res = await call(channel, "playlistItems.list", lambda s: s.playlistItems().list(
-            part="snippet,contentDetails", playlistId=playlist_id, maxResults=50, pageToken=page_token or None), lim)
-        items = [Item(item_id=i["id"], video_id=i["contentDetails"]["videoId"], title=i["snippet"].get("title", ""),
-                      position=int(i["snippet"].get("position", 0))) for i in res.get("items", [])]
-        return ItemsResult(playlist_id=playlist_id, action=action, items=items,
-                           next_page_token=res.get("nextPageToken", ""), note="")
+        res = await call(
+            channel,
+            "playlistItems.list",
+            lambda s: s.playlistItems().list(
+                part="snippet,contentDetails", playlistId=playlist_id, maxResults=50, pageToken=page_token or None
+            ),
+            lim,
+        )
+        items = [
+            Item(
+                item_id=i["id"],
+                video_id=i["contentDetails"]["videoId"],
+                title=i["snippet"].get("title", ""),
+                position=int(i["snippet"].get("position", 0)),
+            )
+            for i in res.get("items", [])
+        ]
+        return ItemsResult(
+            playlist_id=playlist_id, action=action, items=items, next_page_token=res.get("nextPageToken", ""), note=""
+        )
     if action == "add":
         if not video_id:
             raise YtError("action=add needs video_id.")
         sn: dict = {"playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}
         if position >= 0:
             sn["position"] = position
-        r = await call(channel, "playlistItems.insert", lambda s: s.playlistItems().insert(part="snippet", body={"snippet": sn}),
-                       lim, write=True, target=f"{playlist_id}+{video_id}")
-        return ItemsResult(playlist_id=playlist_id, action=action, next_page_token="", note="Added.",
-                           items=[Item(item_id=r["id"], video_id=video_id, title=r["snippet"].get("title", ""),
-                                       position=int(r["snippet"].get("position", 0)))])
+        r = await call(
+            channel,
+            "playlistItems.insert",
+            lambda s: s.playlistItems().insert(part="snippet", body={"snippet": sn}),
+            lim,
+            write=True,
+            target=f"{playlist_id}+{video_id}",
+        )
+        return ItemsResult(
+            playlist_id=playlist_id,
+            action=action,
+            next_page_token="",
+            note="Added.",
+            items=[
+                Item(
+                    item_id=r["id"],
+                    video_id=video_id,
+                    title=r["snippet"].get("title", ""),
+                    position=int(r["snippet"].get("position", 0)),
+                )
+            ],
+        )
     if not item_id:
         raise YtError(f"action={action} needs item_id (get it with action=list).")
     if action == "remove":
-        await call(channel, "playlistItems.delete", lambda s: s.playlistItems().delete(id=item_id), lim,
-                   write=True, target=item_id)
+        await call(
+            channel,
+            "playlistItems.delete",
+            lambda s: s.playlistItems().delete(id=item_id),
+            lim,
+            write=True,
+            target=item_id,
+        )
         return ItemsResult(playlist_id=playlist_id, action=action, items=[], next_page_token="", note="Removed.")
     if position < 0:
         raise YtError("action=move needs a position (0 = first).")
@@ -186,9 +210,25 @@ async def yt_playlist_items(
     if not cur.get("items"):
         raise YtError(f"Playlist item {item_id} not found.")
     rid = cur["items"][0]["snippet"]["resourceId"]
-    r = await call(channel, "playlistItems.update", lambda s: s.playlistItems().update(part="snippet", body={
-        "id": item_id, "snippet": {"playlistId": playlist_id, "resourceId": rid, "position": position}}),
-        lim, write=True, target=item_id)
-    return ItemsResult(playlist_id=playlist_id, action=action, next_page_token="", note="Moved.",
-                       items=[Item(item_id=item_id, video_id=rid.get("videoId", ""), title=r["snippet"].get("title", ""),
-                                   position=position)])
+    r = await call(
+        channel,
+        "playlistItems.update",
+        lambda s: s.playlistItems().update(
+            part="snippet",
+            body={"id": item_id, "snippet": {"playlistId": playlist_id, "resourceId": rid, "position": position}},
+        ),
+        lim,
+        write=True,
+        target=item_id,
+    )
+    return ItemsResult(
+        playlist_id=playlist_id,
+        action=action,
+        next_page_token="",
+        note="Moved.",
+        items=[
+            Item(
+                item_id=item_id, video_id=rid.get("videoId", ""), title=r["snippet"].get("title", ""), position=position
+            )
+        ],
+    )

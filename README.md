@@ -125,6 +125,8 @@ to see what a setup exposes.
 - **HTTP:** `MCYT_HTTP_TOKEN=... multi-channel-youtube-mcp --transport http --host 0.0.0.0` serves the same tools
   over Streamable HTTP with a bearer token, for n8n, GitHub Actions or remote clients. Details:
   [docs/CLIENTS.md](docs/CLIENTS.md#http-mode-n8n-github-actions-remote-clients).
+- **REST API:** set `MCYT_SERVE=both` (or `api`) and the same tools answer plain HTTP: JSON in, `{data, meta}` out,
+  RFC 9457 errors, uploads by file or URL, interactive docs at `/docs`. See [docs/REST.md](docs/REST.md).
 - **claude.ai connector:** with `MCYT_PUBLIC_URL` set, add `https://<host>/mcp` as a custom connector in claude.ai;
   approve once with the server password (OAuth 2.1 login). Works in Claude Desktop and the phone app too.
 - **Notices:** set `MCYT_TELEGRAM_BOT_TOKEN` + `MCYT_TELEGRAM_CHAT_ID` (or `_<ALIAS>` per channel) and/or

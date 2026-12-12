@@ -55,9 +55,7 @@ def _norm(t: str) -> str:
     return " ".join("".join(ch.lower() if ch.isalnum() else " " for ch in t).split())
 
 
-def check_upload(
-    alias: str, title: str, sha: str, frames: list[str], *, allow_duplicate: bool = False
-) -> GuardReport:
+def check_upload(alias: str, title: str, sha: str, frames: list[str], *, allow_duplicate: bool = False) -> GuardReport:
     r = GuardReport()
     pol = policy_for(alias)
     since = (datetime.now(UTC) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -73,8 +71,12 @@ def check_upload(
             dup_msgs.append(f"the exact same file was uploaded to '{ch}' as {vid} (\"{t}\")")
         elif frames and fr and frames_match(frames, fr.split()) >= 0.75:
             dup_msgs.append(f"this looks like the same video as {vid} on '{ch}' (\"{t}\"), re-encoded or trimmed")
-        elif pol.similar_title and ch == alias and SequenceMatcher(None, _norm(title), _norm(t)).ratio() >= pol.similar_title:
-            r.warnings.append(f"title is very close to an earlier upload {vid}: \"{t}\"")
+        elif (
+            pol.similar_title
+            and ch == alias
+            and SequenceMatcher(None, _norm(title), _norm(t)).ratio() >= pol.similar_title
+        ):
+            r.warnings.append(f'title is very close to an earlier upload {vid}: "{t}"')
     if dup_msgs:
         target = r.warnings if allow_duplicate else r.blocked
         target.extend(("Duplicate: " + m) for m in dup_msgs[:3])

@@ -55,7 +55,9 @@ def _save_accounts(accounts: dict[str, Account]) -> None:
 def validate_alias(alias: str) -> str:
     alias = alias.strip().lower()
     if not ALIAS_RE.match(alias):
-        raise AccountError("Alias must be 1-32 characters: lowercase letters, digits, '-' or '_' (e.g. 'main', 'shorts-en').")
+        raise AccountError(
+            "Alias must be 1-32 characters: lowercase letters, digits, '-' or '_' (e.g. 'main', 'shorts-en')."
+        )
     return alias
 
 
@@ -96,6 +98,7 @@ def remove_account(alias: str) -> bool:
 
 # --- tokens -----------------------------------------------------------------------------------------------------
 
+
 def _file_mode() -> bool:
     return os.environ.get("MCYT_TOKEN_STORE", "").lower() == "file"
 
@@ -134,6 +137,7 @@ def delete_token(alias: str) -> None:
 
 # --- moving logins to a server -----------------------------------------------------------------------------------
 
+
 def export_bundle() -> str:
     """One line holding the OAuth client and every channel's login, to paste into `mcyt auth import` on a server.
     It is a secret: whoever has it can act as your channels."""
@@ -149,8 +153,12 @@ def export_bundle() -> str:
     if missing:
         raise AccountError(f"No saved login for: {', '.join(missing)}. Run `mcyt auth add` for them first.")
     cs = client_secret_path()
-    body = {"v": 1, "client_secret": cs.read_text() if cs.exists() else "",
-            "accounts": [asdict(a) for a in accounts.values()], "tokens": tokens}
+    body = {
+        "v": 1,
+        "client_secret": cs.read_text() if cs.exists() else "",
+        "accounts": [asdict(a) for a in accounts.values()],
+        "tokens": tokens,
+    }
     import textwrap
     import zlib
 

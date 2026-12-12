@@ -14,6 +14,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..config import data_dir
 from ..errors import YtError
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".flv", ".3gp", ".mpg", ".mpeg", ".mts"}
@@ -33,6 +34,8 @@ def safe_path(raw: str, allowed_ext: set[str], what: str) -> Path:
     if p.suffix.lower() not in allowed_ext:
         raise YtError(f"{what} must be one of {', '.join(sorted(allowed_ext))}; got '{p.suffix}'.")
     dirs = [Path(d).expanduser().resolve() for d in os.environ.get("MCYT_MEDIA_DIRS", "").split(":") if d]
+    if dirs:
+        dirs.append((data_dir() / "incoming").resolve())  # files sent to the REST API or downloaded from a URL
     if dirs and not any(p.is_relative_to(d) for d in dirs):
         raise YtError(f"{p} is outside the allowed media folders (MCYT_MEDIA_DIRS).")
     return p
@@ -79,7 +82,9 @@ def probe(path: Path) -> Probe:
         return pr
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     if out.returncode != 0:
         raise YtError(f"ffprobe could not read the file (is it a valid video?): {out.stderr.strip()[:300]}")
@@ -110,9 +115,24 @@ def frame_hashes(path: Path, duration_s: float) -> list[str]:
     for i in range(FRAMES):
         t = duration_s * (i + 0.5) / FRAMES
         out = subprocess.run(
-            ["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
-             "-vf", "scale=9:8,format=gray", "-f", "rawvideo", "-"],
-            capture_output=True, timeout=60,
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                f"{t:.2f}",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=9:8,format=gray",
+                "-f",
+                "rawvideo",
+                "-",
+            ],
+            capture_output=True,
+            timeout=60,
         )
         px = out.stdout
         if out.returncode != 0 or len(px) < 72:

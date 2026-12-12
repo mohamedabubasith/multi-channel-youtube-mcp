@@ -56,14 +56,19 @@ def plan(channel: str, resource: str, target: str, part: str, before: dict, afte
 
 
 def get(change_id: str) -> Change:
-    row = db().execute(
-        "SELECT id, channel, resource, target, part, before, after, summary, status, ts, applied_at FROM changes WHERE id=?",
-        (change_id.strip(),),
-    ).fetchone()
+    row = (
+        db()
+        .execute(
+            "SELECT id, channel, resource, target, part, before, after, summary, status, ts, applied_at FROM changes WHERE id=?",
+            (change_id.strip(),),
+        )
+        .fetchone()
+    )
     if not row:
         raise YtError(f"No change with id '{change_id}'. Plan one first (for example yt_video_update).")
-    return Change(row[0], row[1], row[2], row[3], row[4], json.loads(row[5]), json.loads(row[6]), row[7], row[8],
-                  row[9], row[10])
+    return Change(
+        row[0], row[1], row[2], row[3], row[4], json.loads(row[5]), json.loads(row[6]), row[7], row[8], row[9], row[10]
+    )
 
 
 def mark(change_id: str, status: str) -> None:

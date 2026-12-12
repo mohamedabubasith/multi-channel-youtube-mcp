@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..auth.clients import call
 from ..auth.store import resolve
 from ..errors import YtError
+from ..models.videos import Deleted, Video, VideoPage
 from ..safety import audit
 from ..safety import changes as ch
 from ._registry import Channel, Detail, PageToken, Runtime, tool
@@ -18,35 +19,6 @@ from .changes import ChangeView, apply_change, view
 
 VIDEO_PARTS_BRIEF = "snippet,status,contentDetails,statistics"
 VIDEO_PARTS_FULL = VIDEO_PARTS_BRIEF + ",localizations,recordingDetails,topicDetails,paidProductPlacementDetails"
-
-
-class Video(BaseModel):
-    video_id: str
-    title: str
-    published_at: str
-    privacy: str
-    publish_at: str
-    duration_s: int
-    likely_short: bool
-    views: int
-    likes: int
-    comments: int
-    made_for_kids: bool
-    synthetic_media: bool
-    upload_status: str
-    url: str
-    description: str = ""
-    tags: list[str] = []
-    category_id: str = ""
-    default_language: str = ""
-    raw: dict[str, Any] = {}
-
-
-class VideoPage(BaseModel):
-    channel: str
-    videos: list[Video]
-    next_page_token: str
-    note: str = ""
 
 
 def to_video(v: dict, detail: str) -> Video:
@@ -161,25 +133,37 @@ async def yt_video_update(
     video_id: Annotated[str, Field(description="Video to edit.")],
     title: Annotated[str, Field(max_length=100, description="New title. Empty = keep.")] = "",
     description: Annotated[str, Field(max_length=5000, description="New description. Empty = keep.")] = "",
-    tags: Annotated[list[str], Field(description="Tags to add (or the full new list with replace_tags).")] = [],  # noqa: B006
-    replace_tags: Annotated[bool, Field(description="Replace all tags with `tags` (an empty list clears them).")] = False,
+    tags: Annotated[
+        list[str], Field(description="Tags to add (or the full new list with replace_tags).")
+    ] = [],  # noqa: B006
+    replace_tags: Annotated[
+        bool, Field(description="Replace all tags with `tags` (an empty list clears them).")
+    ] = False,
     category_id: Annotated[str, Field(description="New category id. Empty = keep.")] = "",
     privacy: Annotated[Literal["keep", "private", "unlisted", "public"], Field(description="New privacy.")] = "keep",
-    publish_at: Annotated[str, Field(description="New schedule (ISO 8601 with time zone; video must be private). 'none' removes it. Empty = keep.")] = "",
+    publish_at: Annotated[
+        str,
+        Field(
+            description="New schedule (ISO 8601 with time zone; video must be private). 'none' removes it. Empty = keep."
+        ),
+    ] = "",
     made_for_kids: Annotated[Flag, Field(description="Made for kids.")] = "keep",
     synthetic_media: Annotated[Flag, Field(description="Altered or synthetic content disclosure.")] = "keep",
     paid_product_placement: Annotated[Flag, Field(description="Paid product placement disclosure.")] = "keep",
     default_language: Annotated[str, Field(description="Metadata language (BCP-47). Empty = keep.")] = "",
     audio_language: Annotated[str, Field(description="Spoken language (BCP-47). Empty = keep.")] = "",
-    apply: Annotated[bool, Field(description="false (default): only preview the change and return a change_id. true: apply now.")] = False,
+    apply: Annotated[
+        bool, Field(description="false (default): only preview the change and return a change_id. true: apply now.")
+    ] = False,
 ) -> ChangeView:
     """Edit a video's title, description, tags, category, privacy, schedule, disclosure flags or languages.
     By default returns a PREVIEW (before/after diff and a change_id) without touching YouTube; apply it with
     yt_changes_apply, or pass apply=true. Every applied edit can be undone with yt_changes_undo.
     1 quota unit to preview, 50 to apply."""
     parts = ["snippet", "status", "paidProductPlacementDetails"]
-    res = await call(channel, "videos.list", lambda s: s.videos().list(part=",".join(parts), id=video_id),
-                     Runtime.settings.limits)
+    res = await call(
+        channel, "videos.list", lambda s: s.videos().list(part=",".join(parts), id=video_id), Runtime.settings.limits
+    )
     items = res.get("items", [])
     if not items:
         raise YtError(f"Video {video_id} not found on this channel.")
@@ -225,34 +209,40 @@ async def yt_video_update(
     c = ch.plan(acc.alias, "videos", video_id, ",".join(parts), before, after)
     if apply:
         return await apply_change(c)
-    return view(c, f"Preview only. Apply with yt_changes_apply change_ids=[\"{c.id}\"].")
-
-
-class Deleted(BaseModel):
-    video_id: str
-    title: str
-    deleted: bool
-    note: str
+    return view(c, f'Preview only. Apply with yt_changes_apply change_ids=["{c.id}"].')
 
 
 @tool(title="Delete a video", write=True, destructive=True)
 async def yt_video_delete(
     channel: Channel,
     video_id: Annotated[str, Field(description="Video to delete.")],
-    confirm_title: Annotated[str, Field(description="Type the video's exact current title to confirm. Deleting cannot be undone.")],
+    confirm_title: Annotated[
+        str, Field(description="Type the video's exact current title to confirm. Deleting cannot be undone.")
+    ],
 ) -> Deleted:
     """Delete a video permanently. YouTube has no undelete, so you must pass the video's exact current title as
     confirmation; its details are saved in the change history first. 51 quota units."""
-    res = await call(channel, "videos.list", lambda s: s.videos().list(part="snippet,status", id=video_id),
-                     Runtime.settings.limits)
+    res = await call(
+        channel, "videos.list", lambda s: s.videos().list(part="snippet,status", id=video_id), Runtime.settings.limits
+    )
     items = res.get("items", [])
     if not items:
         raise YtError(f"Video {video_id} not found on this channel.")
     current = items[0]["snippet"]["title"]
     if confirm_title.strip() != current.strip():
-        raise YtError(f"Not deleted: confirm_title must be exactly the current title: \"{current}\".")
+        raise YtError(f'Not deleted: confirm_title must be exactly the current title: "{current}".')
     audit.record(resolve(channel).alias, "snapshot", target=video_id, ok=True, detail=json.dumps(items[0])[:2000])
-    await call(channel, "videos.delete", lambda s: s.videos().delete(id=video_id), Runtime.settings.limits,
-               write=True, target=video_id)
-    return Deleted(video_id=video_id, title=current, deleted=True,
-                   note="Deleted permanently. Its title, description and settings are in yt_history.")
+    await call(
+        channel,
+        "videos.delete",
+        lambda s: s.videos().delete(id=video_id),
+        Runtime.settings.limits,
+        write=True,
+        target=video_id,
+    )
+    return Deleted(
+        video_id=video_id,
+        title=current,
+        deleted=True,
+        note="Deleted permanently. Its title, description and settings are in yt_history.",
+    )

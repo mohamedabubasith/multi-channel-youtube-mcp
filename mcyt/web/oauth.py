@@ -31,7 +31,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
-from .safety.state import db
+from ..safety.state import db
 
 CLAUDE_CALLBACKS = ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
 ACCESS_TTL = 24 * 3600
@@ -53,8 +53,9 @@ def _h(secret: str) -> str:
 
 
 def _put(kind: str, key: str, data: dict, ttl: float = 0) -> None:
-    db().execute("INSERT OR REPLACE INTO oauth VALUES (?,?,?,?)",
-                 (kind, key, json.dumps(data), time.time() + ttl if ttl else 0))
+    db().execute(
+        "INSERT OR REPLACE INTO oauth VALUES (?,?,?,?)", (kind, key, json.dumps(data), time.time() + ttl if ttl else 0)
+    )
 
 
 def _get(kind: str, key: str) -> dict | None:
@@ -111,11 +112,17 @@ class Provider:
         _del("pending", req)
         params = AuthorizationParams.model_validate(p["params"])
         code = secrets.token_urlsafe(32)
-        ac = AuthorizationCode(code=code, scopes=params.scopes or [], expires_at=time.time() + CODE_TTL,
-                               client_id=p["client_id"], code_challenge=params.code_challenge,
-                               redirect_uri=params.redirect_uri,
-                               redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly,
-                               resource=params.resource, subject="owner")
+        ac = AuthorizationCode(
+            code=code,
+            scopes=params.scopes or [],
+            expires_at=time.time() + CODE_TTL,
+            client_id=p["client_id"],
+            code_challenge=params.code_challenge,
+            redirect_uri=params.redirect_uri,
+            redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly,
+            resource=params.resource,
+            subject="owner",
+        )
         _put("code", _h(code), ac.model_dump(mode="json"), CODE_TTL)
         return construct_redirect_uri(str(params.redirect_uri), code=code, state=params.state)
 
@@ -129,7 +136,11 @@ class Provider:
 
     async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str):
         d = _get("refresh", _h(refresh_token))
-        return RefreshToken.model_validate({**d, "token": refresh_token}) if d and d["client_id"] == client.client_id else None
+        return (
+            RefreshToken.model_validate({**d, "token": refresh_token})
+            if d and d["client_id"] == client.client_id
+            else None
+        )
 
     async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token, scopes) -> OAuthToken:
         _del("refresh", _h(refresh_token.token))  # rotate
@@ -138,14 +149,39 @@ class Provider:
     def _issue(self, client_id: str, scopes: list[str], resource: str | None) -> OAuthToken:
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = int(time.time())
-        _put("access", _h(access), AccessToken(token="", client_id=client_id, scopes=scopes, resource=resource,
-                                                expires_at=now + ACCESS_TTL, subject="owner").model_dump(mode="json"),
-             ACCESS_TTL)
-        _put("refresh", _h(refresh), RefreshToken(token="", client_id=client_id, scopes=scopes, resource=resource,
-                                                  expires_at=now + REFRESH_TTL, subject="owner").model_dump(mode="json"),
-             REFRESH_TTL)
-        return OAuthToken(access_token=access, token_type="Bearer", expires_in=ACCESS_TTL, refresh_token=refresh,
-                          scope=" ".join(scopes) or None)
+        _put(
+            "access",
+            _h(access),
+            AccessToken(
+                token="",
+                client_id=client_id,
+                scopes=scopes,
+                resource=resource,
+                expires_at=now + ACCESS_TTL,
+                subject="owner",
+            ).model_dump(mode="json"),
+            ACCESS_TTL,
+        )
+        _put(
+            "refresh",
+            _h(refresh),
+            RefreshToken(
+                token="",
+                client_id=client_id,
+                scopes=scopes,
+                resource=resource,
+                expires_at=now + REFRESH_TTL,
+                subject="owner",
+            ).model_dump(mode="json"),
+            REFRESH_TTL,
+        )
+        return OAuthToken(
+            access_token=access,
+            token_type="Bearer",
+            expires_in=ACCESS_TTL,
+            refresh_token=refresh,
+            scope=" ".join(scopes) or None,
+        )
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         if self.static_token and hmac.compare_digest(token.encode(), self.static_token.encode()):
@@ -162,9 +198,13 @@ class Provider:
 
 def auth_settings(public_url: str) -> AuthSettings:
     base = public_url.rstrip("/")
-    return AuthSettings(issuer_url=base, resource_server_url=f"{base}/mcp", validate_token_resource=False,
-                        client_registration_options=ClientRegistrationOptions(enabled=True),
-                        revocation_options=RevocationOptions(enabled=True))
+    return AuthSettings(
+        issuer_url=base,
+        resource_server_url=f"{base}/mcp",
+        validate_token_resource=False,
+        client_registration_options=ClientRegistrationOptions(enabled=True),
+        revocation_options=RevocationOptions(enabled=True),
+    )
 
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -198,5 +238,7 @@ def register_routes(server, provider: Provider) -> None:
             return HTMLResponse("<p>This request expired. Start the connection again from your app.</p>", 400)
         client = await provider.get_client(p["client_id"])
         name = (client.client_name if client else None) or "An app"
-        return HTMLResponse(PAGE.format(client=html.escape(name), req=html.escape(req), error=error),
-                            headers={"X-Frame-Options": "DENY", "Cache-Control": "no-store"})
+        return HTMLResponse(
+            PAGE.format(client=html.escape(name), req=html.escape(req), error=error),
+            headers={"X-Frame-Options": "DENY", "Cache-Control": "no-store"},
+        )

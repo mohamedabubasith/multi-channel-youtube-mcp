@@ -5,30 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..auth.store import load_accounts, resolve
 from ..errors import YtError
+from ..models.calendar import Calendar, Slot
 from ._registry import tool
 from .videos import yt_videos_list
-
-
-class Slot(BaseModel):
-    channel: str
-    video_id: str
-    title: str
-    when: str
-    state: str  # scheduled | published
-    likely_short: bool
-
-
-class Calendar(BaseModel):
-    from_date: str
-    to_date: str
-    slots: list[Slot]
-    clashes: list[str]
-    empty_days: dict[str, list[str]]
-    note: str
 
 
 def _ts(s: str) -> datetime:
@@ -40,7 +23,9 @@ async def yt_calendar(
     channels: Annotated[list[str], Field(description="Aliases; empty = every channel.")] = [],  # noqa: B006
     days_ahead: Annotated[int, Field(ge=0, le=60, description="Scheduled videos up to this many days ahead.")] = 14,
     days_back: Annotated[int, Field(ge=0, le=30, description="Published videos from this many days back.")] = 7,
-    clash_minutes: Annotated[int, Field(ge=0, le=1440, description="Flag two releases closer than this (any channels).")] = 60,
+    clash_minutes: Annotated[
+        int, Field(ge=0, le=1440, description="Flag two releases closer than this (any channels).")
+    ] = 60,
 ) -> Calendar:
     """One timeline of scheduled and recently published videos across your channels, sorted by time. Flags releases
     that collide (closer than clash_minutes) and days with nothing scheduled per channel. Reads the latest 50 uploads
@@ -61,8 +46,16 @@ async def yt_calendar(
             else:
                 continue
             if start <= when <= end:
-                slots.append(Slot(channel=a, video_id=v.video_id, title=v.title, when=when.isoformat(), state=state,
-                                  likely_short=v.likely_short))
+                slots.append(
+                    Slot(
+                        channel=a,
+                        video_id=v.video_id,
+                        title=v.title,
+                        when=when.isoformat(),
+                        state=state,
+                        likely_short=v.likely_short,
+                    )
+                )
     slots.sort(key=lambda s: s.when)
     clashes = []
     for x, y in zip(slots, slots[1:], strict=False):
@@ -74,5 +67,11 @@ async def yt_calendar(
         days = {s.when[:10] for s in slots if s.channel == a and s.state == "scheduled"}
         future = [(now + timedelta(days=i)).date().isoformat() for i in range(1, days_ahead + 1)]
         empty[a] = [d for d in future if d not in days]
-    return Calendar(from_date=start.date().isoformat(), to_date=end.date().isoformat(), slots=slots, clashes=clashes,
-                    empty_days=empty, note="Times are UTC. Only the latest 50 uploads per channel are read.")
+    return Calendar(
+        from_date=start.date().isoformat(),
+        to_date=end.date().isoformat(),
+        slots=slots,
+        clashes=clashes,
+        empty_days=empty,
+        note="Times are UTC. Only the latest 50 uploads per channel are read.",
+    )

@@ -33,8 +33,15 @@ def as_int(v: object) -> int:
 WRITABLE = {
     "videos": {
         "snippet": ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage"),
-        "status": ("privacyStatus", "publishAt", "selfDeclaredMadeForKids", "containsSyntheticMedia", "embeddable",
-                   "license", "publicStatsViewable"),
+        "status": (
+            "privacyStatus",
+            "publishAt",
+            "selfDeclaredMadeForKids",
+            "containsSyntheticMedia",
+            "embeddable",
+            "license",
+            "publicStatsViewable",
+        ),
         "paidProductPlacementDetails": ("hasPaidProductPlacement",),
     },
     "playlists": {

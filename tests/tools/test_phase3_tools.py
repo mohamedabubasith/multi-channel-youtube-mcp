@@ -24,17 +24,24 @@ def _iso(hours: float) -> str:
 def _uploads(*videos: tuple[str, str, str]) -> tuple[dict, dict]:
     """playlistItems + videos.list responses for (id, privacy, time) triples."""
     items = [{"contentDetails": {"videoId": v}} for v, _, _ in videos]
-    full = [{"id": v, "snippet": {"title": f"T {v}", "publishedAt": t if p == "public" else _iso(-500)},
-             "status": {"privacyStatus": p, **({"publishAt": t} if p == "private" else {})},
-             "contentDetails": {"duration": "PT45S"}} for v, p, t in videos]
+    full = [
+        {
+            "id": v,
+            "snippet": {"title": f"T {v}", "publishedAt": t if p == "public" else _iso(-500)},
+            "status": {"privacyStatus": p, **({"publishAt": t} if p == "private" else {})},
+            "contentDetails": {"duration": "PT45S"},
+        }
+        for v, p, t in videos
+    ]
     return {"items": items}, {"items": full}
 
 
 async def test_analytics_overview_maps_columns_to_rows(channel, fake_api):
     fake_api(mine(), {"columnHeaders": [{"name": "views"}, {"name": "likes"}], "rows": [[120, 7]]})
     async with Client(_server()) as c:
-        r = (await c.call_tool("yt_analytics_report", {"channel": "main", "report": "overview", "days": 7})
-             ).structured_content
+        r = (
+            await c.call_tool("yt_analytics_report", {"channel": "main", "report": "overview", "days": 7})
+        ).structured_content
     assert r["columns"] == ["views", "likes"] and r["rows"] == [{"views": 120, "likes": 7}]
 
 
@@ -52,8 +59,15 @@ async def test_captions_list(channel, fake_api):
 
 
 async def test_calendar_sorts_and_flags_clashes(channel, fake_api):
-    fake_api(mine(), *_uploads(("a", "private", _iso(30)), ("b", "private", _iso(30.5)), ("c", "public", _iso(-24)),
-                               ("d", "private", _iso(24 * 40))))
+    fake_api(
+        mine(),
+        *_uploads(
+            ("a", "private", _iso(30)),
+            ("b", "private", _iso(30.5)),
+            ("c", "public", _iso(-24)),
+            ("d", "private", _iso(24 * 40)),
+        ),
+    )
     async with Client(_server()) as c:
         r = (await c.call_tool("yt_calendar", {"days_ahead": 7})).structured_content
     assert [s["video_id"] for s in r["slots"]] == ["c", "a", "b"]  # d is past the window
@@ -69,22 +83,38 @@ def test_seo_score_rewards_good_metadata_and_explains_failures():
         "Why does the Moon change shape? The Moon has phases because sunlight hits it from different angles "
         "as it circles Earth. #space #moon",
         ["moon phases", "moon", "astronomy for kids"],
-        duration_s=50, category_id="27", default_language="en", audio_language="en", localizations=1)
+        duration_s=50,
+        category_id="27",
+        default_language="en",
+        audio_language="en",
+        localizations=1,
+    )
     assert good.score == 100 and good.grade == "A"
 
 
 def _item(vid: str, desc: str) -> dict:
-    return {"id": vid, "snippet": {"title": f"T {vid}", "description": desc, "tags": ["x"], "categoryId": "22"},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": False}}
+    return {
+        "id": vid,
+        "snippet": {"title": f"T {vid}", "description": desc, "tags": ["x"], "categoryId": "22"},
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": False},
+    }
 
 
 async def test_bulk_plan_then_apply_many(channel, fake_api):
     footer = "Subscribe: youtube.com/@example"
     fake_api(mine(), {"items": [_item("v1", "one"), _item("v2", f"two\n\n{footer}"), _item("v3", "three")]})
     async with Client(_server()) as c:
-        plan = (await c.call_tool("yt_bulk_metadata_plan", {
-            "channel": "main", "video_ids": ["v1", "v2", "v3", "v4"], "operation": "append_description", "text": footer,
-        })).structured_content
+        plan = (
+            await c.call_tool(
+                "yt_bulk_metadata_plan",
+                {
+                    "channel": "main",
+                    "video_ids": ["v1", "v2", "v3", "v4"],
+                    "operation": "append_description",
+                    "text": footer,
+                },
+            )
+        ).structured_content
         assert [p["target"] for p in plan["planned"]] == ["v1", "v3"] and plan["unchanged"] == ["v2", "v4 (not found)"]
         ids = [p["change_id"] for p in plan["planned"]]
         # v1: re-check matches, update ok. v3: someone edited it since, so it is skipped.

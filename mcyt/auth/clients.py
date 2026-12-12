@@ -71,7 +71,9 @@ def project() -> str:
     return "test-project" if service_factory is not None else project_id()
 
 
-async def prepare(channel: str, method: str, limits: Limits, *, api: str = "youtube", n: int = 1) -> tuple[Account, Any, int]:
+async def prepare(
+    channel: str, method: str, limits: Limits, *, api: str = "youtube", n: int = 1
+) -> tuple[Account, Any, int]:
     """Resolve the channel, charge quota for ``n`` calls of ``method``, check the login once. Returns
     (account, service, units charged). Use this when one action needs several thread hops (uploads)."""
     acc = resolve(channel)

@@ -31,8 +31,10 @@ def _chat(channel: str) -> str:
 
 
 def configured(channel: str = "") -> dict[str, bool]:
-    return {"telegram": bool(os.environ.get("MCYT_TELEGRAM_BOT_TOKEN") and _chat(channel)),
-            "webhook": bool(os.environ.get("MCYT_WEBHOOK_URL"))}
+    return {
+        "telegram": bool(os.environ.get("MCYT_TELEGRAM_BOT_TOKEN") and _chat(channel)),
+        "webhook": bool(os.environ.get("MCYT_WEBHOOK_URL")),
+    }
 
 
 def _post(url: str, body: bytes, headers: dict[str, str]) -> None:
@@ -47,8 +49,11 @@ def send_sync(event: str, channel: str, text: str, data: dict | None = None) -> 
     token, chat = os.environ.get("MCYT_TELEGRAM_BOT_TOKEN", ""), _chat(channel)
     if token and chat:
         try:
-            _post(f"https://api.telegram.org/bot{token}/sendMessage",
-                  json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": False}).encode(), {})
+            _post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": False}).encode(),
+                {},
+            )
             out["telegram"] = "sent"
         except Exception as e:  # noqa: BLE001
             out["telegram"] = f"error: {type(e).__name__}"  # never echo the URL: it holds the token

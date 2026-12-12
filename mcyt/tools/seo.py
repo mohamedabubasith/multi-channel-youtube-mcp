@@ -6,36 +6,32 @@ import json
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..auth.clients import call
 from ..auth.store import resolve
 from ..errors import YtError
+from ..models.seo import BulkPlan, Check, SeoScore
 from ..safety import changes as ch
 from ._registry import Channel, Runtime, tool
 from ._util import iso_seconds, writable
-from .changes import ChangeView, view
+from .changes import view
 
 HASHTAG = re.compile(r"(?<!\w)#[\w஀-௿]+")
 CHAPTER = re.compile(r"^\s*\(?0?0:00\)?\s", re.M)
 
 
-class Check(BaseModel):
-    check: str
-    passed: bool
-    points: int
-    fix: str
-
-
-class SeoScore(BaseModel):
-    score: int
-    grade: str
-    checks: list[Check]
-    target: str
-
-
-def score_metadata(title: str, description: str, tags: list[str], *, duration_s: int = 0, category_id: str = "",
-                   default_language: str = "", audio_language: str = "", localizations: int = 0) -> SeoScore:
+def score_metadata(
+    title: str,
+    description: str,
+    tags: list[str],
+    *,
+    duration_s: int = 0,
+    category_id: str = "",
+    default_language: str = "",
+    audio_language: str = "",
+    localizations: int = 0,
+) -> SeoScore:
     """Pure scoring (no API): 100 points over checks that matter for search and suggested videos."""
     short = 0 < duration_s <= 180
     words = [w for w in re.findall(r"\w+", title.lower()) if len(w) > 3]
@@ -43,28 +39,72 @@ def score_metadata(title: str, description: str, tags: list[str], *, duration_s:
     hashtags = HASHTAG.findall(title + " " + description)
     tag_chars = sum(len(t) for t in tags) + max(len(tags) - 1, 0)
     rules: list[tuple[str, bool, int, str]] = [
-        ("title length 20-70 characters", 20 <= len(title) <= 70, 15,
-         f"Title is {len(title)} characters; aim for 20-70 so it is not cut off in search."),
-        ("title not shouting", not (title.isupper() and len(title) > 10) and title.count("!") <= 1, 5,
-         "Avoid ALL CAPS and repeated '!' - they read as clickbait."),
-        ("description has substance", len(description) >= (100 if short else 250), 15,
-         "Write at least 100 characters (Shorts) or 250 (long videos) describing what the viewer gets."),
-        ("description opens with the topic", bool(words) and any(w in description[:160].lower() for w in words), 10,
-         "Repeat the main words of the title in the first 160 characters of the description (shown in search)."),
-        ("1-5 hashtags", 1 <= len(hashtags) <= 5, 10,
-         f"Found {len(hashtags)} hashtags; use 1-5 (over 15 and YouTube ignores them all)."),
-        ("tags present", 3 <= len(tags) and tag_chars <= 500, 10,
-         f"{len(tags)} tags / {tag_chars} characters: add 3-15 specific tags, under 500 characters in total."),
-        ("tags match the title", bool(words) and any(w in tag_text for w in words), 5,
-         "Include the title's main keyword as a tag."),
-        ("category chosen", bool(category_id) and category_id != "22", 5,
-         "Pick the category that fits (22 'People & Blogs' is the default most videos never change)."),
-        ("languages set", bool(default_language) and bool(audio_language), 10,
-         "Set both the metadata language and the spoken (audio) language so YouTube shows it to the right viewers."),
-        ("chapters on long videos", short or duration_s < 600 or bool(CHAPTER.search(description)), 10,
-         "Add chapters: timestamps in the description starting with 0:00 (videos over 10 minutes)."),
-        ("translated titles", localizations > 0, 5,
-         "Add a translated title/description for a second audience (yt_bulk_metadata_plan can help)."),
+        (
+            "title length 20-70 characters",
+            20 <= len(title) <= 70,
+            15,
+            f"Title is {len(title)} characters; aim for 20-70 so it is not cut off in search.",
+        ),
+        (
+            "title not shouting",
+            not (title.isupper() and len(title) > 10) and title.count("!") <= 1,
+            5,
+            "Avoid ALL CAPS and repeated '!' - they read as clickbait.",
+        ),
+        (
+            "description has substance",
+            len(description) >= (100 if short else 250),
+            15,
+            "Write at least 100 characters (Shorts) or 250 (long videos) describing what the viewer gets.",
+        ),
+        (
+            "description opens with the topic",
+            bool(words) and any(w in description[:160].lower() for w in words),
+            10,
+            "Repeat the main words of the title in the first 160 characters of the description (shown in search).",
+        ),
+        (
+            "1-5 hashtags",
+            1 <= len(hashtags) <= 5,
+            10,
+            f"Found {len(hashtags)} hashtags; use 1-5 (over 15 and YouTube ignores them all).",
+        ),
+        (
+            "tags present",
+            3 <= len(tags) and tag_chars <= 500,
+            10,
+            f"{len(tags)} tags / {tag_chars} characters: add 3-15 specific tags, under 500 characters in total.",
+        ),
+        (
+            "tags match the title",
+            bool(words) and any(w in tag_text for w in words),
+            5,
+            "Include the title's main keyword as a tag.",
+        ),
+        (
+            "category chosen",
+            bool(category_id) and category_id != "22",
+            5,
+            "Pick the category that fits (22 'People & Blogs' is the default most videos never change).",
+        ),
+        (
+            "languages set",
+            bool(default_language) and bool(audio_language),
+            10,
+            "Set both the metadata language and the spoken (audio) language so YouTube shows it to the right viewers.",
+        ),
+        (
+            "chapters on long videos",
+            short or duration_s < 600 or bool(CHAPTER.search(description)),
+            10,
+            "Add chapters: timestamps in the description starting with 0:00 (videos over 10 minutes).",
+        ),
+        (
+            "translated titles",
+            localizations > 0,
+            5,
+            "Add a translated title/description for a second audience (yt_bulk_metadata_plan can help).",
+        ),
     ]
     checks = [Check(check=n, passed=ok, points=p if ok else 0, fix="" if ok else fix) for n, ok, p, fix in rules]
     score = sum(c.points for c in checks)
@@ -75,7 +115,9 @@ def score_metadata(title: str, description: str, tags: list[str], *, duration_s:
 @tool(title="SEO score for a video or draft")
 async def yt_seo_score(
     channel: Channel,
-    video_id: Annotated[str, Field(description="Score this existing video (1 quota unit). Empty = score the draft fields below.")] = "",
+    video_id: Annotated[
+        str, Field(description="Score this existing video (1 quota unit). Empty = score the draft fields below.")
+    ] = "",
     title: Annotated[str, Field(description="Draft title (when no video_id).")] = "",
     description: Annotated[str, Field(description="Draft description.")] = "",
     tags: Annotated[list[str], Field(description="Draft tags.")] = [],  # noqa: B006
@@ -85,17 +127,26 @@ async def yt_seo_score(
     translations from 0 to 100, with the exact fix for every failed check. Use before upload or to fix old videos."""
     resolve(channel)
     if video_id:
-        res = await call(channel, "videos.list", lambda s: s.videos().list(
-            part="snippet,contentDetails,localizations", id=video_id), Runtime.settings.limits)
+        res = await call(
+            channel,
+            "videos.list",
+            lambda s: s.videos().list(part="snippet,contentDetails,localizations", id=video_id),
+            Runtime.settings.limits,
+        )
         if not res.get("items"):
             raise YtError(f"Video {video_id} not found.")
         v = res["items"][0]
         sn = v["snippet"]
-        out = score_metadata(sn.get("title", ""), sn.get("description", ""), sn.get("tags", []),
-                             duration_s=iso_seconds(v.get("contentDetails", {}).get("duration", "")),
-                             category_id=sn.get("categoryId", ""), default_language=sn.get("defaultLanguage", ""),
-                             audio_language=sn.get("defaultAudioLanguage", ""),
-                             localizations=len(v.get("localizations", {})))
+        out = score_metadata(
+            sn.get("title", ""),
+            sn.get("description", ""),
+            sn.get("tags", []),
+            duration_s=iso_seconds(v.get("contentDetails", {}).get("duration", "")),
+            category_id=sn.get("categoryId", ""),
+            default_language=sn.get("defaultLanguage", ""),
+            audio_language=sn.get("defaultAudioLanguage", ""),
+            localizations=len(v.get("localizations", {})),
+        )
         out.target = video_id
         return out
     if not title:
@@ -105,27 +156,36 @@ async def yt_seo_score(
     return out
 
 
-Operation = Literal["append_description", "prepend_description", "replace_text", "add_tags", "remove_tags",
-                    "set_category", "set_languages", "set_synthetic_media", "set_made_for_kids"]
-
-
-class BulkPlan(BaseModel):
-    channel: str
-    operation: str
-    planned: list[ChangeView]
-    unchanged: list[str]
-    next_step: str
+Operation = Literal[
+    "append_description",
+    "prepend_description",
+    "replace_text",
+    "add_tags",
+    "remove_tags",
+    "set_category",
+    "set_languages",
+    "set_synthetic_media",
+    "set_made_for_kids",
+]
 
 
 @tool(title="Bulk edit videos (preview)", write=True)
 async def yt_bulk_metadata_plan(
     channel: Channel,
-    video_ids: Annotated[list[str], Field(min_length=1, max_length=50, description="Videos to edit, 1-50 (get ids from yt_videos_list).")],
-    operation: Annotated[Operation, Field(description=(
-        "append_description / prepend_description: add `text`; replace_text: replace `find` with `text` in titles "
-        "and descriptions; add_tags / remove_tags: `values`; set_category: `text` = category id; set_languages: "
-        "`text` = metadata language, `values[0]` = audio language; set_synthetic_media / set_made_for_kids: "
-        "`text` = 'yes' or 'no'."))],
+    video_ids: Annotated[
+        list[str], Field(min_length=1, max_length=50, description="Videos to edit, 1-50 (get ids from yt_videos_list).")
+    ],
+    operation: Annotated[
+        Operation,
+        Field(
+            description=(
+                "append_description / prepend_description: add `text`; replace_text: replace `find` with `text` in titles "
+                "and descriptions; add_tags / remove_tags: `values`; set_category: `text` = category id; set_languages: "
+                "`text` = metadata language, `values[0]` = audio language; set_synthetic_media / set_made_for_kids: "
+                "`text` = 'yes' or 'no'."
+            )
+        ),
+    ],
     text: Annotated[str, Field(description="Text or value for the operation.")] = "",
     find: Annotated[str, Field(description="For replace_text: the exact text to find.")] = "",
     values: Annotated[list[str], Field(description="For add_tags / remove_tags / set_languages.")] = [],  # noqa: B006
@@ -135,8 +195,12 @@ async def yt_bulk_metadata_plan(
     until you pass the ids to yt_changes_apply. Each applied change can be undone. 1 quota unit to plan."""
     acc = resolve(channel)
     parts = ["snippet", "status"]
-    res = await call(channel, "videos.list", lambda s: s.videos().list(part=",".join(parts), id=",".join(video_ids)),
-                     Runtime.settings.limits)
+    res = await call(
+        channel,
+        "videos.list",
+        lambda s: s.videos().list(part=",".join(parts), id=",".join(video_ids)),
+        Runtime.settings.limits,
+    )
     planned, unchanged = [], []
     for item in res.get("items", []):
         before = writable("videos", item, parts)
@@ -180,6 +244,14 @@ async def yt_bulk_metadata_plan(
     missing = sorted(set(video_ids) - {i["id"] for i in res.get("items", [])})
     unchanged += [f"{m} (not found)" for m in missing]
     ids = [p.change_id for p in planned]
-    return BulkPlan(channel=acc.alias, operation=operation, planned=planned, unchanged=unchanged,
-                    next_step=f"Review the diffs, then yt_changes_apply change_ids={ids} ({50 * len(ids)} units)."
-                    if ids else "Nothing to change.")
+    return BulkPlan(
+        channel=acc.alias,
+        operation=operation,
+        planned=planned,
+        unchanged=unchanged,
+        next_step=(
+            f"Review the diffs, then yt_changes_apply change_ids={ids} ({50 * len(ids)} units)."
+            if ids
+            else "Nothing to change."
+        ),
+    )

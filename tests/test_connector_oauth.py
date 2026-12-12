@@ -10,8 +10,8 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from starlette.testclient import TestClient
 
-from mcyt import http
 from mcyt.server import build_server
+from mcyt.web import serve as http
 
 URL = "https://mcp.example.test"
 TOKEN = "s" * 40
@@ -32,9 +32,15 @@ def client(monkeypatch):
 
 
 def _tools(c, token):
-    return c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": META}},
-                  headers={"Authorization": f"Bearer {token}", "Mcp-Method": "tools/list",
-                           "Accept": "application/json, text/event-stream"})
+    return c.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": META}},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Mcp-Method": "tools/list",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
 
 
 def test_full_connector_login(client):
@@ -50,9 +56,19 @@ def test_full_connector_login(client):
 
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    r = c.get("/authorize", params={"response_type": "code", "client_id": reg["client_id"], "client_secret": reg["client_secret"], "redirect_uri": CB,
-                                    "code_challenge": challenge, "code_challenge_method": "S256", "state": "st"},
-              follow_redirects=False)
+    r = c.get(
+        "/authorize",
+        params={
+            "response_type": "code",
+            "client_id": reg["client_id"],
+            "client_secret": reg["client_secret"],
+            "redirect_uri": CB,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "st",
+        },
+        follow_redirects=False,
+    )
     login = urlparse(r.headers["location"])
     req = parse_qs(login.query)["req"][0]
     page = c.get(f"/login?req={req}")
@@ -66,28 +82,63 @@ def test_full_connector_login(client):
     assert q["state"] == ["st"]
     assert c.post("/login", data={"req": req, "password": "correct horse battery"}).status_code == 400  # used
 
-    tok = c.post("/token", data={"grant_type": "authorization_code", "code": q["code"][0], "redirect_uri": CB,
-                                 "client_id": reg["client_id"], "client_secret": reg["client_secret"], "code_verifier": verifier}).json()
+    tok = c.post(
+        "/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": q["code"][0],
+            "redirect_uri": CB,
+            "client_id": reg["client_id"],
+            "client_secret": reg["client_secret"],
+            "code_verifier": verifier,
+        },
+    ).json()
     assert _tools(c, tok["access_token"]).status_code == 200
-    again = c.post("/token", data={"grant_type": "authorization_code", "code": q["code"][0], "redirect_uri": CB,
-                                   "client_id": reg["client_id"], "client_secret": reg["client_secret"], "code_verifier": verifier})
+    again = c.post(
+        "/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": q["code"][0],
+            "redirect_uri": CB,
+            "client_id": reg["client_id"],
+            "client_secret": reg["client_secret"],
+            "code_verifier": verifier,
+        },
+    )
     assert again.status_code == 400  # a code works once
 
-    new = c.post("/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
-                                 "client_id": reg["client_id"], "client_secret": reg["client_secret"]}).json()
+    new = c.post(
+        "/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tok["refresh_token"],
+            "client_id": reg["client_id"],
+            "client_secret": reg["client_secret"],
+        },
+    ).json()
     assert _tools(c, new["access_token"]).status_code == 200
-    old = c.post("/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
-                                 "client_id": reg["client_id"], "client_secret": reg["client_secret"]})
+    old = c.post(
+        "/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": tok["refresh_token"],
+            "client_id": reg["client_id"],
+            "client_secret": reg["client_secret"],
+        },
+    )
     assert old.status_code == 400  # refresh tokens rotate
 
-    rv = c.post("/revoke", data={"token": new["access_token"], "client_id": reg["client_id"], "client_secret": reg["client_secret"]})
+    rv = c.post(
+        "/revoke",
+        data={"token": new["access_token"], "client_id": reg["client_id"], "client_secret": reg["client_secret"]},
+    )
     assert rv.status_code == 200, rv.text
     assert _tools(c, new["access_token"]).status_code == 401
     assert _tools(c, TOKEN).status_code == 200  # the static token still works for n8n / CLI clients
 
 
 def test_redirect_rules(monkeypatch):
-    from mcyt.connector import redirect_allowed
+    from mcyt.web.oauth import redirect_allowed
 
     assert redirect_allowed(CB) and redirect_allowed("http://127.0.0.1:33418/callback")
     assert not redirect_allowed("https://claude.ai.evil.test/api/mcp/auth_callback")
