@@ -12,3 +12,7 @@ client_secret*.json
 tokens/
 *.token.json
 .env
+
+# docs-watch and flow-check agents
+.agent-out/
+.agent-sources/

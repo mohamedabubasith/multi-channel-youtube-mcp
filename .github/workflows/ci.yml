@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # docs-watch starts it on the branches it opens
 permissions:
   contents: read
 jobs:

@@ -1,0 +1,129 @@
+# Does a pull request break anything for people who already use this server? Two checks:
+# surface.py compares main and the branch (MCP tools, parameters, results, REST endpoints,
+# CLI commands) with no model involved, and an opencode agent, read-only, judges the user
+# flows the diff touches. The verdict is posted on the pull request; a breaking one fails.
+#
+# Runs after docs-watch opens a pull request, or by hand for any pull request number.
+# Never on its own for pull requests from forks: their code would run beside the model key.
+name: Flow check
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+permissions:
+  contents: read
+env:
+  MODEL: opencode/big-pickle
+  OPENCODE_VERSION: 1.19.6
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: Refuse pull requests from forks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fork=$(gh pr view ${{ inputs.pr }} -R ${{ github.repository }} --json isCrossRepository -q .isCrossRepository)
+          test "$fork" = false || { echo "::error::Pull request is from a fork; check it by hand."; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: Tests, lint and format on the branch
+        run: |
+          mkdir -p .agent-out
+          uv sync --group dev
+          { uv run black --check . && uv run ruff check . && uv run pytest -q; } > .agent-out/tests.txt 2>&1 \
+            && echo "TESTS: PASS" >> .agent-out/tests.txt || echo "TESTS: FAIL" >> .agent-out/tests.txt
+          tail -5 .agent-out/tests.txt
+      - name: Compare what users depend on, main against the branch
+        run: |
+          # The checker comes from main, so a branch cannot change how it is judged.
+          git show origin/main:.github/agents/surface.py > /tmp/surface.py
+          uv run python /tmp/surface.py > /tmp/head.json
+          git worktree add -q /tmp/base origin/main
+          (cd /tmp/base && uv sync -q && uv run python /tmp/surface.py > /tmp/base.json)
+          uv run python /tmp/surface.py --compare /tmp/base.json /tmp/head.json > .agent-out/breaking.txt || true
+          cat .agent-out/breaking.txt
+          git diff origin/main...HEAD > .agent-out/pr.diff
+      - name: Why the change was made
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr view ${{ inputs.pr }} -R ${{ github.repository }} --json body -q .body > .agent-out/report.md
+      - run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
+      - name: Agent judges the user flows (read-only)
+        env:
+          OPENCODE_CONFIG: .github/agents/opencode.json
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          # The agent's rules come from main, never from the branch it is judging, and no
+          # opencode setup the branch might carry is loaded.
+          rm -rf .opencode opencode.json opencode.jsonc
+          git show origin/main:.github/agents/opencode.json > .github/agents/opencode.json
+          git show origin/main:.github/agents/flow-check.md > .github/agents/flow-check.md
+          opencode run --pure --agent flow-check -m "$MODEL" \
+            "Review this pull request. The material is in .agent-out/." 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > .agent-out/review.md
+          cat .agent-out/review.md
+      - name: Verdict
+        id: verdict
+        run: |
+          v=SAFE
+          grep -q "TESTS: FAIL" .agent-out/tests.txt && v=BREAKS
+          grep -q "^No breaking change" .agent-out/breaking.txt || v=BREAKS
+          grep -q "VERDICT: SAFE" .agent-out/review.md || v=BREAKS
+          echo "verdict=$v" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Flow check: $([ $v = SAFE ] && echo '✅ safe for existing users' || echo '❌ may break existing users')"
+            echo; echo "**Tests:** $(tail -1 .agent-out/tests.txt)"
+            echo; echo "**Breaking changes in tools, REST and CLI** (compared with main):"; echo '```'; cat .agent-out/breaking.txt; echo '```'
+            echo; echo "**Agent review** ($MODEL):"; echo; sed -n '/^## Flows touched/,$p' .agent-out/review.md | sed '/^VERDICT:/d'
+          } > .agent-out/comment.md
+          cat .agent-out/comment.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-check-${{ inputs.pr }}
+          path: .agent-out/
+          include-hidden-files: true
+
+  report:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: flow-check-${{ inputs.pr }}
+          path: /tmp/fc
+      - name: Comment and label the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          gh pr comment ${{ inputs.pr }} -R "$R" --body-file /tmp/fc/comment.md
+          gh label create flow-safe -R "$R" --color 0E8A16 2>/dev/null || true
+          gh label create flow-breaks -R "$R" --color B60205 2>/dev/null || true
+          if [ "${{ needs.check.outputs.verdict }}" = SAFE ]; then
+            gh pr edit ${{ inputs.pr }} -R "$R" --add-label flow-safe --remove-label flow-breaks
+          else
+            gh pr edit ${{ inputs.pr }} -R "$R" --add-label flow-breaks --remove-label flow-safe
+            echo "::error::Flow check: this pull request may break existing users. See the comment."
+            exit 1
+          fi
