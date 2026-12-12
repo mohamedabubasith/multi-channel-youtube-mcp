@@ -61,7 +61,11 @@ def service(acc: Account, api: str = "youtube", version: str = "v3") -> Any:
             creds = _credentials(acc)
 
             def fresh() -> google_auth_httplib2.AuthorizedHttp:
-                return google_auth_httplib2.AuthorizedHttp(creds, http=httplib2.Http(timeout=120))
+                h = httplib2.Http(timeout=120)
+                # Resumable uploads answer each chunk with 308 "Resume Incomplete" and no Location header.
+                # httplib2 would treat that as a redirect and fail; googleapiclient's build_http() drops 308 too.
+                h.redirect_codes = h.redirect_codes - {308}
+                return google_auth_httplib2.AuthorizedHttp(creds, http=h)
 
             # httplib2 is not thread-safe: give every request its own connection (Google's documented pattern),
             # so calls running at the same time in worker threads never share a socket.
