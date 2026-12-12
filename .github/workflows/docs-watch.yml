@@ -244,7 +244,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          branch="docs-watch/$(date -u +%Y-%m-%d)"
+          branch="docs-watch/$(date -u +%Y-%m-%d)-${{ github.run_id }}"  # unique: a failed run may leave its branch
           git config user.name "github-actions[bot]"
           git config user.email "41898+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
