@@ -20,7 +20,7 @@ from ..errors import YtError
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".flv", ".3gp", ".mpg", ".mpeg", ".mts"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 CAPTION_EXT = {".srt", ".vtt", ".sbv", ".sub", ".ttml", ".scc", ".cap"}
-MAX_VIDEO_BYTES = 256 * 1024**3  # YouTube's limit: 256 GB
+MAX_VIDEO_BYTES = 256 * 1024**3  # YouTube's limit: 256 GiB (about 275 GB)
 MAX_IMAGE_BYTES = 50 * 1024**2  # thumbnails and playlist images: 50 MB since 2026-09
 FRAMES = 8
 

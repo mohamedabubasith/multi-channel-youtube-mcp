@@ -53,7 +53,10 @@ def main() -> None:
     auth.add_parser("list", help="List added channels")
     auth.add_parser("export", help="Print one secret line with all logins, to move them to a server")
     auth.add_parser("import", help="Read a line from `mcyt auth export` (stdin) and save those logins here")
-    r = auth.add_parser("remove", help="Forget a channel and delete its saved login")
+    r = auth.add_parser(
+        "remove",
+        help="Revoke this app's saved login for a channel and delete local stored data for it",
+    )
     r.add_argument("alias")
 
     sub.add_parser("doctor", help="Check the setup")
@@ -110,7 +113,11 @@ def _auth(args: argparse.Namespace) -> None:
             print(f"{acc.alias:16} {acc.channel_id}  {acc.title}")
     else:
         alias = validate_alias(args.alias)
-        print(f"Removed '{alias}'." if remove_account(alias) else f"No channel named '{alias}'.")
+        print(
+            f"Removed '{alias}' (revoked Google token when possible and deleted local stored data)."
+            if remove_account(alias)
+            else f"No channel named '{alias}'."
+        )
 
 
 def _ab(_: argparse.Namespace) -> None:

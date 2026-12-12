@@ -30,7 +30,14 @@ from ._registry import Channel, Runtime, tool
 from ._util import as_int
 from .videos import yt_videos_list
 
-Days = Annotated[int, Field(ge=1, le=3650, description="How many days back from yesterday (analytics lag ~2 days).")]
+Days = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=3650,
+        description="How many days back from yesterday (Analytics data is processed with a 48-72 hour delay; the API truncates the end date to the last fully processed day).",
+    ),
+]
 
 PRESETS: dict[str, dict[str, Any]] = {
     "overview": {
@@ -203,7 +210,9 @@ async def yt_analytics_query(
 async def yt_ypp_progress(channel: Channel) -> YppProgress:
     """How close a channel is to the YouTube Partner Program: subscribers, long-form watch hours in the last 365 days,
     Shorts views in the last 90 days and recent uploads, against both the full and the early (fan funding) tiers.
-    Analytics include unlisted/private views, so treat the numbers as close estimates. ~3 Data API units."""
+    Uses Analytics API metrics (engagedViews for Shorts; estimatedMinutesWatched for watch hours) as close estimates;
+    public view/watch-time metrics can include co-views while YPP eligibility is based on engaged/qualified metrics,
+    so results may overstate progress when co-viewing is significant. ~3 Data API units."""
     acc = resolve(channel)
     ch = await call(
         channel, "channels.list", lambda s: s.channels().list(part="statistics", mine=True), Runtime.settings.limits
@@ -213,8 +222,8 @@ async def yt_ypp_progress(channel: Channel) -> YppProgress:
     _, rows = await _query(channel, s365, e, "estimatedMinutesWatched", "creatorContentType")
     hours = sum(r["estimatedMinutesWatched"] for r in rows if r.get("creatorContentType") not in ("SHORTS",)) / 60
     s90, _ = _range(90)
-    _, rows90 = await _query(channel, s90, e, "views", "creatorContentType")
-    shorts = int(sum(r["views"] for r in rows90 if r.get("creatorContentType") == "SHORTS"))
+    _, rows90 = await _query(channel, s90, e, "engagedViews", "creatorContentType")
+    shorts = int(sum(r["engagedViews"] for r in rows90 if r.get("creatorContentType") == "SHORTS"))
     page = await yt_videos_list(channel=channel, max_results=50)
     cutoff = (date.today() - timedelta(days=90)).isoformat()
     uploads = sum(1 for v in page.videos if v.published_at[:10] >= cutoff)
@@ -224,14 +233,14 @@ async def yt_ypp_progress(channel: Channel) -> YppProgress:
 
     full = [
         t("subscribers", 1000, subs),
-        t("watch hours (365d)", 4000, hours),
-        t("or Shorts views (90d)", 10_000_000, shorts),
+        t("watch hours (365d, estimate)", 4000, hours),
+        t("or Shorts engaged views (90d)", 10_000_000, shorts),
     ]
     early = [
         t("subscribers", 500, subs),
         t("public uploads (90d)", 3, uploads),
-        t("watch hours (365d)", 3000, hours),
-        t("or Shorts views (90d)", 3_000_000, shorts),
+        t("watch hours (365d, estimate)", 3000, hours),
+        t("or Shorts engaged views (90d)", 3_000_000, shorts),
     ]
     return YppProgress(
         channel=acc.alias,
@@ -241,8 +250,10 @@ async def yt_ypp_progress(channel: Channel) -> YppProgress:
         uploads_90d=uploads,
         full_ypp=full,
         early_ypp=early,
-        note="Full YPP: 1,000 subs AND (4,000 hours OR 10M Shorts views). Early: 500 subs, 3 uploads, AND "
-        "(3,000 hours OR 3M Shorts views). Thresholds can differ by country; check YouTube Studio > Earn.",
+        note="Estimates only (not an eligibility decision). Full YPP: 1,000 subs AND (4,000 watch hours in 365 days OR "
+        "10M engaged Shorts views in 90 days). Early: 500 subs, 3 uploads, AND (3,000 watch hours in 365 days OR 3M "
+        "engaged Shorts views in 90 days). Public view/watch-time metrics can include co-views; YPP eligibility is based on "
+        "engaged/qualified metrics. Thresholds can differ by country; check YouTube Studio > Earn.",
     )
 
 
