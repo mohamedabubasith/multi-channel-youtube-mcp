@@ -56,6 +56,13 @@ In n8n: the *HTTP Request* node, method POST, body *Form-Data*, a field of type 
 A large upload keeps the request open until YouTube accepts the file: raise the node's timeout.
 The size cap for sent and downloaded files is `MCYT_MEDIA_MAX_MB` (default 2048).
 
+A caption file (needs the `captions` toolset):
+
+```bash
+curl -H "$H" https://<host>/api/channels/main/videos/VIDEO_ID/captions \
+  -F caption=@en.srt -F language=en -F name=English
+```
+
 ### Every tool
 
 `POST /api/tools/<tool_name>` with the tool's inputs as a JSON object runs any loaded tool;

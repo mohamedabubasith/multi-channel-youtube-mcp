@@ -194,6 +194,16 @@ async def yt_video_upload(
     allow_duplicate: Annotated[
         bool, Field(description="Upload even if the same video is already on one of your channels.")
     ] = False,
+    translation_language: Annotated[
+        str,
+        Field(
+            description="Add the title/description in a second language (BCP-47, e.g. 'en'). Needs default_language."
+        ),
+    ] = "",
+    translation_title: Annotated[str, Field(max_length=100, description="Title in translation_language.")] = "",
+    translation_description: Annotated[
+        str, Field(max_length=5000, description="Description in translation_language.")
+    ] = "",
     ctx: Context = None,
 ) -> UploadResult:
     """Upload a video to one channel (resumable, with progress), with every required disclosure set explicitly:
@@ -221,6 +231,7 @@ async def yt_video_upload(
             notify_subscribers,
             allow_duplicate,
             ctx,
+            translation=(translation_language, translation_title, translation_description),
         )
 
 
@@ -244,7 +255,11 @@ async def _upload(
     notify_subscribers,
     allow_duplicate,
     ctx,
+    translation: tuple[str, str, str] = ("", "", ""),
 ) -> UploadResult:
+    t_lang, t_title, t_desc = translation
+    if t_lang and not (default_language and t_title):
+        raise YtError("translation_language needs default_language and translation_title.")
     chk, frames = await _check(
         channel, file_path, title, description, tags, privacy, publish_at, allow_duplicate, trusted
     )
@@ -270,10 +285,12 @@ async def _upload(
         "status": status,
         "paidProductPlacementDetails": {"hasPaidProductPlacement": paid_product_placement},
     }
+    if t_lang:
+        body["localizations"] = {t_lang: {"title": t_title, "description": t_desc}}
     mime = mimetypes.guess_type(chk.file)[0] or "video/*"
     media = MediaFileUpload(chk.file, mimetype=mime, chunksize=CHUNK, resumable=True)
     request = svc.videos().insert(
-        part="snippet,status,paidProductPlacementDetails",
+        part="snippet,status,paidProductPlacementDetails" + (",localizations" if t_lang else ""),
         body=body,
         media_body=media,
         notifySubscribers=notify_subscribers,

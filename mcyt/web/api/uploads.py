@@ -8,15 +8,16 @@ from pathlib import Path
 from starlette.datastructures import UploadFile
 
 from ...media.fetch import incoming_dir, max_bytes
-from ...media.probe import IMAGE_EXT, VIDEO_EXT
+from ...media.probe import CAPTION_EXT, IMAGE_EXT, VIDEO_EXT
 from .errors import ApiError
 
 CHUNK = 1024 * 1024
 ALLOWED = {"file_path": VIDEO_EXT, "thumbnail_path": IMAGE_EXT, "image_path": IMAGE_EXT}
+BY_FIELD = {"caption": CAPTION_EXT}  # form field name wins over the tool input (captions also go to file_path)
 
 
-async def save(upload: UploadFile, tool_input: str) -> Path:
-    allowed = ALLOWED.get(tool_input, VIDEO_EXT | IMAGE_EXT)
+async def save(upload: UploadFile, tool_input: str, field: str = "") -> Path:
+    allowed = BY_FIELD.get(field) or ALLOWED.get(tool_input, VIDEO_EXT | IMAGE_EXT)
     ext = Path(upload.filename or "").suffix.lower()
     if ext not in allowed:
         raise ApiError("invalid_input", f"'{upload.filename}' must be one of {', '.join(sorted(allowed))}.")

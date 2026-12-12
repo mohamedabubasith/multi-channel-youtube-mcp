@@ -80,6 +80,15 @@ ROUTES: list[Route] = [
         files={"image": "image_path"},
         required_files=("image",),
     ),
+    Route(
+        "POST",
+        "/api/channels/{channel}/videos/{video_id}/captions",
+        "yt_caption_upload",
+        "Add a caption track (multipart .srt/.vtt)",
+        "uploads",
+        files={"caption": "file_path"},
+        required_files=("caption",),
+    ),
     Route("GET", "/api/comments/inbox", "yt_comments_inbox", "Comment inbox (all channels)", "comments"),
     Route(
         "POST",

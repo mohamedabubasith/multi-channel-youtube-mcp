@@ -167,7 +167,7 @@ def create_api(server, *, token: str, provider=None, public_url: str = "") -> Fa
                 for f, target in files.items():
                     up = ups[f]
                     if up is not None:
-                        path = await uploads.save(up, target)
+                        path = await uploads.save(up, target, f)
                         saved.append(path)
                         args[target] = str(path)
             except Exception as e:  # noqa: BLE001

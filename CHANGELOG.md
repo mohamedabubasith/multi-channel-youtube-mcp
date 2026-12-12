@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+- `yt_video_upload` takes `translation_language`, `translation_title` and `translation_description` to add the
+  title and description in a second language in the same upload.
+- REST: `POST /api/channels/{channel}/videos/{video_id}/captions` adds a caption track from a multipart `.srt`/`.vtt`
+  file (field `caption`, needs the `captions` toolset).
+
 ## 0.7.0
 - REST API on FastAPI (`MCYT_SERVE=api|both`): named endpoints for channels, videos, uploads, status, thumbnails,
   comments, analytics, calendar, quota and changes, plus `POST /api/tools/{name}` for every loaded tool. Success is

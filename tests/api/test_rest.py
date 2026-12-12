@@ -233,3 +233,45 @@ def test_serve_modes(monkeypatch, channel):
         serve_mode()
     monkeypatch.setenv("MCYT_SERVE", "Both")
     assert serve_mode() == "both"
+
+
+@needs_ffmpeg
+def test_upload_with_translation_and_caption_file(channel, clip, fake_api):
+    server = build_server(Settings(toolsets=("core", "captions")))
+    app = build_app(server, host="0.0.0.0", token=TOKEN, public_url="", mode="both")  # noqa: S104
+    fake_api(mine())
+    fake_api.queue.append(({"status": "200", "location": "https://upload.example/session"}, ""))
+    fake_api({"id": "TVID", "status": {"privacyStatus": "public"}})
+    fake_api({"id": "CAP1"})
+    form = {
+        "title": "தமிழ்",
+        "privacy": "public",
+        "made_for_kids": "false",
+        "synthetic_media": "false",
+        "paid_product_placement": "false",
+        "default_language": "ta",
+        "translation_language": "en",
+        "translation_title": "English title",
+        "translation_description": "English text",
+    }
+    with TestClient(app) as api, clip.open("rb") as f:
+        r = api.post("/api/channels/main/uploads/file", headers=AUTH, data=form, files={"video": ("c.mp4", f)})
+        assert r.status_code == 200, r.text
+        insert = next(q for q in fake_api.requests if "uploadType=resumable" in q["uri"])
+        assert "localizations" in insert["uri"] and '"en": {"title": "English title"' in insert["body"]
+        bad = api.post(
+            "/api/channels/main/videos/TVID/captions",
+            headers=AUTH,
+            data={"language": "en"},
+            files={"caption": ("c.mp4", b"x")},
+        )
+        assert bad.status_code == 400
+        r = api.post(
+            "/api/channels/main/videos/TVID/captions",
+            headers=AUTH,
+            data={"language": "en"},
+            files={"caption": ("c.srt", b"1\n00:00:00,000 --> 00:00:01,000\nHi\n")},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["data"]["caption_id"] == "CAP1"
+    assert list((data_dir() / "incoming").iterdir()) == []

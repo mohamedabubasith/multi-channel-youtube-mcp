@@ -316,6 +316,9 @@ Upload a video to one channel (resumable, with progress), with every required di
 | `thumbnail_path` | string | `""` | Custom thumbnail (jpg/png, up to 50 MB). Empty = none. |
 | `notify_subscribers` | boolean | `true` | Send the upload notification to subscribers. |
 | `allow_duplicate` | boolean | `false` | Upload even if the same video is already on one of your channels. |
+| `translation_language` | string | `""` | Add the title/description in a second language (BCP-47, e.g. 'en'). Needs default_language. |
+| `translation_title` | string | `""` | Title in translation_language. |
+| `translation_description` | string | `""` | Description in translation_language. |
 
 ### `yt_videos_list` - List the channel's videos (read-only)
 
