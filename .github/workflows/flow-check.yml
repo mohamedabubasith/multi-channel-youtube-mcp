@@ -2,6 +2,8 @@
 # surface.py compares main and the branch (MCP tools, parameters, results, REST endpoints,
 # CLI commands) with no model involved, and an opencode agent, read-only, judges the user
 # flows the diff touches. The verdict is posted on the pull request; a breaking one fails.
+# A docs-watch pull request labelled important is merged once it is safe and CI passes;
+# every other pull request is left for a person.
 #
 # Runs after docs-watch opens a pull request, or by hand for any pull request number.
 # Never on its own for pull requests from forks: their code would run beside the model key.
@@ -105,8 +107,10 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pull-requests: write
       issues: write
+      actions: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -127,3 +131,22 @@ jobs:
             echo "::error::Flow check: this pull request may break existing users. See the comment."
             exit 1
           fi
+      - name: Merge an important docs-watch fix once CI passes
+        if: needs.check.outputs.verdict == 'SAFE'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          pr=${{ inputs.pr }}
+          labels=$(gh pr view $pr -R "$R" --json labels -q '[.labels[].name]|join(",")')
+          case ",$labels," in *,docs-watch,*) ;; *) echo "Not a docs-watch pull request: a person merges."; exit 0 ;; esac
+          case ",$labels," in *,important,*) ;; *) echo "Not marked important: left for a person to merge."; exit 0 ;; esac
+          branch=$(gh pr view $pr -R "$R" --json headRefName -q .headRefName)
+          for i in $(seq 1 30); do
+            run=$(gh run list -R "$R" --workflow ci.yml --branch "$branch" -L 1 --json databaseId -q '.[0].databaseId')
+            [ -n "$run" ] && break; sleep 10
+          done
+          [ -n "$run" ] || { echo "::error::No CI run found for $branch; not merging."; exit 1; }
+          gh run watch "$run" -R "$R" --exit-status > /dev/null || { echo "::error::CI failed; not merging."; exit 1; }
+          gh pr merge $pr -R "$R" --merge --delete-branch
+          gh pr comment $pr -R "$R" --body "Merged by flow check: marked important, safe for existing users, CI passed."

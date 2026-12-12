@@ -3,14 +3,44 @@
   "autoupdate": false,
   "share": "disabled",
   "agent": {
-    "docs-watch": {
-      "description": "Checks the repo against YouTube's current API docs and policies and fixes what is out of date",
+    "docs-audit": {
+      "description": "Read-only audit of the repo against YouTube's official API docs and policies",
       "mode": "primary",
-      "prompt": "{file:./docs-watch.md}",
+      "prompt": "{file:./docs-audit.md}",
+      "steps": 80,
+      "permission": {
+        "edit": {
+          "*": "deny",
+          ".agent-out/*": "allow"
+        },
+        "bash": {
+          "*": "deny",
+          "git diff*": "allow",
+          "git status*": "allow",
+          "git log*": "allow",
+          "ls*": "allow"
+        },
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": "deny",
+        "task": "deny",
+        "question": "deny"
+      }
+    },
+    "docs-fix": {
+      "description": "Fixes only the audited, quote-checked findings from docs-audit",
+      "mode": "primary",
+      "prompt": "{file:./docs-fix.md}",
       "steps": 80,
       "permission": {
         "edit": "allow",
-        "bash": { "*": "deny", "git diff*": "allow", "git status*": "allow", "git log*": "allow", "ls*": "allow" },
+        "bash": {
+          "*": "deny",
+          "git diff*": "allow",
+          "git status*": "allow",
+          "git log*": "allow",
+          "ls*": "allow"
+        },
         "webfetch": "deny",
         "websearch": "deny",
         "external_directory": "deny",
@@ -25,7 +55,13 @@
       "steps": 50,
       "permission": {
         "edit": "deny",
-        "bash": { "*": "deny", "git diff*": "allow", "git log*": "allow", "git show*": "allow", "ls*": "allow" },
+        "bash": {
+          "*": "deny",
+          "git diff*": "allow",
+          "git log*": "allow",
+          "git show*": "allow",
+          "ls*": "allow"
+        },
         "webfetch": "deny",
         "websearch": "deny",
         "external_directory": "deny",
