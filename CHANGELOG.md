@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.7.1
+- `yt_comments_inbox` takes `include_replies`: each thread then carries every message, oldest first, with `by_channel`
+  marking the channel's own replies (long threads are fetched in full).
 - `yt_video_upload` takes `translation_language`, `translation_title` and `translation_description` to add the
   title and description in a second language in the same upload.
 - REST: `POST /api/channels/{channel}/videos/{video_id}/captions` adds a caption track from a multipart `.srt`/`.vtt`

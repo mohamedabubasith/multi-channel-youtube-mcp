@@ -134,6 +134,7 @@ Newest comment threads across all your channels (or chosen ones / one video), wi
 | `video_id` | string | `""` | Only this video's comments (then give exactly one channel). |
 | `max_per_channel` | integer | `20` | Newest threads fetched per channel. |
 | `page_token` | string | `""` | Next page, only when checking one channel. |
+| `include_replies` | boolean | `false` | Add every message of each thread in `messages` (1 more unit per long thread). |
 
 ### `yt_history` - Change history (read-only)
 

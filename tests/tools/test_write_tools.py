@@ -224,3 +224,20 @@ async def test_read_only_mode_has_no_write_tools():
     async with Client(build_server(Settings(read_only=True))) as c:
         names = {t.name for t in (await c.list_tools()).tools}
     assert "yt_video_upload" not in names and "yt_videos_list" in names
+
+
+async def test_inbox_with_replies_fetches_long_threads_in_full(channel, fake_api):
+    def msg(cid, author, at):
+        return {"id": cid, "snippet": {"authorChannelId": {"value": author}, "textOriginal": cid, "publishedAt": at}}
+
+    t = _thread("t1")
+    t["snippet"]["topLevelComment"]["id"] = "t1"
+    t["snippet"]["totalReplyCount"] = 2
+    t["replies"] = {"comments": [msg("t1.a", CH, "2026-12-10T01:00:00Z")]}
+    full = {"items": [msg("t1.b", "UCviewer", "2026-12-10T02:00:00Z"), msg("t1.a", CH, "2026-12-10T01:00:00Z")]}
+    fake_api(mine(), {"items": [t]}, full)
+    async with Client(_server()) as c:
+        r = await c.call_tool("yt_comments_inbox", {"show": "all", "include_replies": True})
+    m = r.structured_content["comments"][0]["messages"]
+    assert [x["comment_id"] for x in m] == ["t1", "t1.a", "t1.b"]
+    assert [x["by_channel"] for x in m] == [False, True, False]
