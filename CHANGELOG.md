@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.7.1
+- Fix: calls running at the same time (two n8n flows at once) could fail with an SSL error, because the Google
+  client shared one connection across threads. Every request now gets its own connection.
 - `yt_comments_inbox` takes `include_replies`: each thread then carries every message, oldest first, with `by_channel`
   marking the channel's own replies (long threads are fetched in full).
 - `yt_video_upload` takes `translation_language`, `translation_title` and `translation_description` to add the

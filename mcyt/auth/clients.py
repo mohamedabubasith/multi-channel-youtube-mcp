@@ -12,11 +12,14 @@ from collections.abc import Callable
 from typing import Any
 
 import anyio
+import google_auth_httplib2
+import httplib2
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpRequest
 
 from ..config import Limits
 from ..errors import AccountError, YtError, from_http_error
@@ -55,7 +58,20 @@ def service(acc: Account, api: str = "youtube", version: str = "v3") -> Any:
     with _lock:
         svc = _services.get(key)
         if svc is None:
-            svc = build(api, version, credentials=_credentials(acc), cache_discovery=False)
+            creds = _credentials(acc)
+
+            def fresh() -> google_auth_httplib2.AuthorizedHttp:
+                return google_auth_httplib2.AuthorizedHttp(creds, http=httplib2.Http(timeout=120))
+
+            # httplib2 is not thread-safe: give every request its own connection (Google's documented pattern),
+            # so calls running at the same time in worker threads never share a socket.
+            svc = build(
+                api,
+                version,
+                http=fresh(),
+                requestBuilder=lambda _http, *a, **kw: HttpRequest(fresh(), *a, **kw),
+                cache_discovery=False,
+            )
             _services[key] = svc
         return svc
 
