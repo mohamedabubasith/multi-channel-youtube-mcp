@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import mimetypes
+import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +26,8 @@ from ..models.publish import Check, ThumbResult, UploadResult, UploadStatus
 from ..safety import audit
 from ..safety.guards import check_upload, record_upload
 from ._registry import Channel, Runtime, tool
+
+log = logging.getLogger(__name__)
 
 CHUNK = 8 * 1024 * 1024
 
@@ -260,12 +264,17 @@ async def _upload(
     t_lang, t_title, t_desc = translation
     if t_lang and not (default_language and t_title):
         raise YtError("translation_language needs default_language and translation_title.")
+    t0 = time.monotonic()
+    tag = f"upload {channel} {Path(file_path).name}"
+    log.info("%s: start", tag)
     chk, frames = await _check(
         channel, file_path, title, description, tags, privacy, publish_at, allow_duplicate, trusted
     )
+    log.info("%s: checked in %.1fs ok=%s", tag, time.monotonic() - t0, chk.ok)
     if not chk.ok:
         raise YtError("Upload refused: " + " ".join(chk.blocked))
     acc, svc, units = await prepare(channel, "videos.insert", Runtime.settings.limits)
+    log.info("%s: auth+quota ready at %.1fs", tag, time.monotonic() - t0)
     snippet = {"title": title, "description": description, "tags": tags, "categoryId": category_id}
     if default_language:
         snippet["defaultLanguage"] = default_language
@@ -299,16 +308,20 @@ async def _upload(
     try:
         while response is None:
             st, response = await anyio.to_thread.run_sync(lambda: request.next_chunk(num_retries=5))
+            log.info("%s: %s at %.1fs", tag, f"{st.progress():.0%}" if st else "sent", time.monotonic() - t0)
             if st is not None and ctx is not None:
                 await ctx.report_progress(round(st.progress() * 100, 1), 100, "uploading")
     except HttpError as e:
         err = from_http_error(e, acc.alias)
+        log.warning("%s: YouTube error at %.1fs: %s", tag, time.monotonic() - t0, err)
         audit.record(acc.alias, "videos.insert", target=chk.file, units=units, ok=False, detail=str(err))
         raise err from e
     except (OSError, TimeoutError) as e:  # connection dropped mid-upload: no video was created
+        log.warning("%s: network error at %.1fs: %s", tag, time.monotonic() - t0, e)
         audit.record(acc.alias, "videos.insert", target=chk.file, units=units, ok=False, detail=f"network: {e}")
         raise YtError(f"Upload interrupted by a network error ({e}). No video was created; try again.") from e
     vid = response["id"]
+    log.info("%s: done %s in %.1fs", tag, vid, time.monotonic() - t0)
     asked = privacy
     privacy = response.get("status", {}).get("privacyStatus", privacy)  # what YouTube actually set
     audit.record(acc.alias, "videos.insert", target=vid, units=units, ok=True, detail=title)

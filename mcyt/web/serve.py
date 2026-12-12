@@ -137,6 +137,8 @@ def serve(server: MCPServer, host: str, port: int, provider=None) -> None:
         raise SystemExit("MCYT_HTTP_TOKEN is too short: use at least 24 random characters.")
     public_url = os.environ.get("MCYT_PUBLIC_URL", "")
     mode = serve_mode()
+    # Timestamped app logs (upload steps, errors) next to uvicorn's access lines in the container log.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     app = build_app(server, host=host, token=token, public_url=public_url, provider=provider, mode=mode)
     log.info("serving: %s", mode)
     threading.Thread(target=_background, args=(public_url,), daemon=True, name="mcyt-background").start()
