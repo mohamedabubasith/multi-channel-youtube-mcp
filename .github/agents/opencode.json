@@ -7,7 +7,7 @@
       "description": "Read-only audit of the repo against YouTube's official API docs and policies",
       "mode": "primary",
       "prompt": "{file:./docs-audit.md}",
-      "steps": 80,
+      "steps": 30,
       "permission": {
         "edit": {
           "*": "deny",
@@ -31,7 +31,7 @@
       "description": "Fixes only the audited, quote-checked findings from docs-audit",
       "mode": "primary",
       "prompt": "{file:./docs-fix.md}",
-      "steps": 80,
+      "steps": 40,
       "permission": {
         "edit": "allow",
         "bash": {
@@ -52,7 +52,7 @@
       "description": "Read-only review: does a pull request break any existing user flow",
       "mode": "primary",
       "prompt": "{file:./flow-check.md}",
-      "steps": 50,
+      "steps": 30,
       "permission": {
         "edit": "deny",
         "bash": {

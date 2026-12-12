@@ -12,7 +12,8 @@ in `.agent-sources/` first; if the quote is not there or does not say what the f
 skip that finding and list it under "For a person to decide".
 
 Do this:
-1. Read `AGENTS.md` and the code each finding points to.
+1. Read `AGENTS.md`, then `.agent-out/bundle.txt`: the files the findings point to, with line
+   numbers. Open other files only when a fix needs them. Be quick: every file you open costs time.
 2. Change only what is needed to fix those, following `AGENTS.md`. Keep every tool's name,
    parameters and results as they are, unless YouTube removed the thing they rely on. When you
    must change one, keep the old behaviour working where possible and say so in the report.

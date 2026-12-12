@@ -26,7 +26,9 @@ PAGES = {
 }
 LIMIT = 60_000  # characters per page
 RECENT_DAYS = 120  # revision histories list the newest first; older entries are cut
-DATE_LINE = re.compile(r"^(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}$")
+DATE_LINE = re.compile(
+    r"^(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}$"
+)
 
 
 class Text(html.parser.HTMLParser):
