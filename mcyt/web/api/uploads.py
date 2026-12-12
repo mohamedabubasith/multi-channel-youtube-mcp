@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 import secrets
 from pathlib import Path
 
@@ -19,6 +20,8 @@ BY_FIELD = {"caption": CAPTION_EXT}  # form field name wins over the tool input 
 async def save(upload: UploadFile, tool_input: str, field: str = "") -> Path:
     allowed = BY_FIELD.get(field) or ALLOWED.get(tool_input, VIDEO_EXT | IMAGE_EXT)
     ext = Path(upload.filename or "").suffix.lower()
+    if ext not in allowed:  # n8n binaries can lack an extension: fall back to the content type
+        ext = {".jpe": ".jpg", ".jpeg": ".jpg"}.get(g := mimetypes.guess_extension(upload.content_type or "") or "", g)
     if ext not in allowed:
         raise ApiError("invalid_input", f"'{upload.filename}' must be one of {', '.join(sorted(allowed))}.")
     path = incoming_dir() / f"{secrets.token_hex(8)}{ext}"

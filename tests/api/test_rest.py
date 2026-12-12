@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 
@@ -277,3 +278,16 @@ def test_upload_with_translation_and_caption_file(channel, clip, fake_api):
         assert r.status_code == 200, r.text
         assert r.json()["data"]["caption_id"] == "CAP1"
     assert list((data_dir() / "incoming").iterdir()) == []
+
+
+def test_upload_name_without_extension_uses_content_type():
+    import asyncio
+
+    from starlette.datastructures import Headers, UploadFile
+
+    from mcyt.web.api import uploads
+
+    up = UploadFile(io.BytesIO(b"x"), filename="data", headers=Headers({"content-type": "image/jpeg"}))
+    path = asyncio.run(uploads.save(up, "thumbnail_path"))
+    assert path.suffix == ".jpg"
+    path.unlink()
