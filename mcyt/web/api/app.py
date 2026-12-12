@@ -162,9 +162,9 @@ def create_api(server, *, token: str, provider=None, public_url: str = "") -> Fa
             inputs = kw.pop("inputs", None)
             ups = {f: getattr(inputs, f, None) for f in files}
             args = inputs.model_dump(exclude_unset=True, exclude=set(files)) if inputs is not None else {}
-            if files:  # a form list sent once as "a,b,c" (n8n) means three values
+            if files:  # a form list sent once as "a,b,c" (n8n) means three values; "" means none
                 for k, v in args.items():
-                    if isinstance(v, list) and len(v) == 1 and isinstance(v[0], str) and "," in v[0]:
+                    if isinstance(v, list) and len(v) == 1 and isinstance(v[0], str):
                         args[k] = [x.strip() for x in v[0].split(",") if x.strip()]
             saved: list[FilePath] = []
             try:

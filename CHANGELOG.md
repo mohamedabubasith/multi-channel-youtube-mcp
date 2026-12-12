@@ -5,7 +5,7 @@
   title and description in a second language in the same upload.
 - REST: `POST /api/channels/{channel}/videos/{video_id}/captions` adds a caption track from a multipart `.srt`/`.vtt`
   file (field `caption`, needs the `captions` toolset).
-- Multipart forms: a list field sent once as `a,b,c` is split into three values (n8n sends tags that way).
+- Multipart forms: a list field sent once as `a,b,c` is split into three values (n8n sends tags that way); an empty value means none.
 - Multipart files whose name has no extension are typed from their content type.
 
 ## 0.7.0
