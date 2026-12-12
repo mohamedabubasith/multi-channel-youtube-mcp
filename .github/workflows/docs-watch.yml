@@ -155,11 +155,39 @@ jobs:
         if: steps.gate.outputs.needs_change == 'true'
         run: |
           uv sync -q --group dev
+          uv run ruff check -q --fix mcyt tests examples || true
           uv run black -q mcyt tests examples
           # docs/TOOLS.md is generated from the tools' code: rebuild it rather than trust a hand edit.
           git checkout -- docs/TOOLS.md
           uv run mcyt tools --markdown > docs/TOOLS.md
           [ -s .agent-out/report.md ] || { echo "# Docs watch: changes from YouTube docs and policies"; echo; tail -60 .agent-out/log.txt; } > .agent-out/report.md
+      - name: Check the fix (first try)
+        id: first
+        if: steps.gate.outputs.needs_change == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg > /dev/null
+          if { uv run black --check . && uv run ruff check . && uv run pytest -q -x; } > .agent-out/checks.txt 2>&1; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"; tail -40 .agent-out/checks.txt
+          fi
+      - name: Repair once — the fix agent gets the failing checks
+        if: steps.first.outputs.ok == 'false'
+        env:
+          # No key here: the checks above ran the agent's code in this job, and a process
+          # it left behind could read this step's environment. The free model needs none.
+          OPENCODE_CONFIG: .github/agents/opencode.json
+        run: |
+          tail -80 .agent-out/checks.txt > .agent-out/checks-tail.txt
+          opencode run --pure --agent docs-fix -m "$MODEL" \
+            "Your change fails the checks; the errors are in .agent-out/checks-tail.txt. Fix only those errors, keep your change otherwise, and update .agent-out/report.md if needed." \
+            2>&1 | sed 's/\x1b\[[0-9;]*m//g' > .agent-out/repair-log.txt
+          tail -30 .agent-out/repair-log.txt
+          uv run ruff check -q --fix mcyt tests examples || true
+          uv run black -q mcyt tests examples
+          # docs/TOOLS.md is generated from the tools' code: rebuild it rather than trust a hand edit.
+          git checkout -- docs/TOOLS.md
+          uv run mcyt tools --markdown > docs/TOOLS.md
       - name: Keep only changes to allowed paths
         id: patch
         if: steps.gate.outputs.needs_change == 'true'
@@ -175,9 +203,7 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: Verify — tests, lint and format pass on the change
         if: steps.patch.outputs.changed == 'true'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
-          uv run black --check . && uv run ruff check . && uv run pytest -q
+        run: uv run black --check . && uv run ruff check . && uv run pytest -q
       - name: Summary
         if: always()
         run: cat .agent-out/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No change needed." >> "$GITHUB_STEP_SUMMARY"
