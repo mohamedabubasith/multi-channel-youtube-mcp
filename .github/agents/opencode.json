@@ -1,0 +1,37 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "agent": {
+    "docs-watch": {
+      "description": "Checks the repo against YouTube's current API docs and policies and fixes what is out of date",
+      "mode": "primary",
+      "prompt": "{file:./docs-watch.md}",
+      "steps": 80,
+      "permission": {
+        "edit": "allow",
+        "bash": { "*": "deny", "git diff*": "allow", "git status*": "allow", "git log*": "allow", "ls*": "allow" },
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": "deny",
+        "task": "deny",
+        "question": "deny"
+      }
+    },
+    "flow-check": {
+      "description": "Read-only review: does a pull request break any existing user flow",
+      "mode": "primary",
+      "prompt": "{file:./flow-check.md}",
+      "steps": 50,
+      "permission": {
+        "edit": "deny",
+        "bash": { "*": "deny", "git diff*": "allow", "git log*": "allow", "git show*": "allow", "ls*": "allow" },
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": "deny",
+        "task": "deny",
+        "question": "deny"
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+# Daily: an opencode agent reads YouTube's official API docs and policies, fixes what in
+# this repo is out of date, and opens a pull request. Then flow-check reviews it.
+#
+# Security: the agent job holds no write token and the agent has no internet, no shell
+# (bar git read commands) and cannot run code. Sources are fetched by sources.py from
+# Google's hosts only. Tests run in a step without the model key. Only a plain patch,
+# limited to allowed paths, crosses to the job that pushes; that job runs no repo code.
+name: Docs watch
+on:
+  schedule:
+    - cron: "30 3 * * *" # 09:00 IST
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs-watch
+env:
+  MODEL: opencode/big-pickle # a free opencode Zen model; works without a key
+  OPENCODE_VERSION: 1.19.6
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Skip if a docs-watch pull request is still open
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "count=$(gh pr list -R ${{ github.repository }} --label docs-watch --state open --json number -q length)" >> "$GITHUB_OUTPUT"
+      - if: steps.open.outputs.count == '0'
+        run: python3 .github/agents/sources.py .agent-sources
+      - if: steps.open.outputs.count == '0'
+        run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
+      - name: Agent reads the docs and edits the repo
+        if: steps.open.outputs.count == '0'
+        env:
+          OPENCODE_CONFIG: .github/agents/opencode.json
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          mkdir -p .agent-out
+          rm -rf .opencode opencode.json opencode.jsonc
+          opencode run --pure --agent docs-watch -m "$MODEL" \
+            "Check this repo against today's YouTube docs and policies in .agent-sources/ and fix what is out of date. Write .agent-out/report.md." \
+            | tee .agent-out/log.txt
+      - uses: astral-sh/setup-uv@v6
+        if: steps.open.outputs.count == '0'
+      - name: Format the agent's edits, and keep its answer if it wrote no report
+        if: steps.open.outputs.count == '0'
+        run: |
+          uv sync -q --group dev
+          uv run black -q mcyt tests examples
+          [ -s .agent-out/report.md ] || { echo "# Docs watch: changes from YouTube docs and policies"; echo; tail -60 .agent-out/log.txt; } > .agent-out/report.md
+      - name: Keep only changes to allowed paths
+        id: patch
+        if: steps.open.outputs.count == '0'
+        run: |
+          git add -A -- . ':!.agent-out' ':!.agent-sources'
+          git diff --cached --name-only > .agent-out/files.txt
+          if [ ! -s .agent-out/files.txt ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if grep -vE '^(mcyt/|tests/|docs/|examples/|README\.md|CHANGELOG\.md|TOOLS\.md|PRIVACY\.md|TERMS\.md)' .agent-out/files.txt; then
+            echo "::error::The agent changed files outside the allowed paths (above). No pull request."
+            exit 1
+          fi
+          git diff --cached > .agent-out/change.patch
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Tests, lint and format pass on the change
+        if: steps.patch.outputs.changed == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          uv run black --check . && uv run ruff check . && uv run pytest -q
+      - name: Summary
+        if: always()
+        run: cat .agent-out/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No report." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docs-watch
+          path: .agent-out/
+          include-hidden-files: true
+
+  open-pr:
+    needs: research
+    if: needs.research.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-watch
+          path: /tmp/agent
+      - name: Push the patch and open the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="docs-watch/$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git apply --index /tmp/agent/change.patch
+          title=$(head -1 /tmp/agent/report.md 2>/dev/null | sed 's/^# *//')
+          git commit -q -m "${title:-Docs watch: follow YouTube API and policy changes}"
+          git push -q origin "$branch"
+          gh label create docs-watch --color 0E8A16 --description "Opened by the docs-watch agent" 2>/dev/null || true
+          { cat /tmp/agent/report.md 2>/dev/null; echo; echo "---"; echo "Opened by the docs-watch agent ($MODEL). flow-check reviews it next; a person merges."; } > /tmp/body.md
+          url=$(gh pr create --base main --head "$branch" --label docs-watch --title "${title:-Docs watch}" --body-file /tmp/body.md)
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+          # A pull request opened with this token starts no workflows by itself: start CI.
+          gh workflow run ci.yml --ref "$branch"
+
+  flow-check:
+    needs: open-pr
+    uses: ./.github/workflows/flow-check.yml
+    with:
+      pr: ${{ needs.open-pr.outputs.number }}
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    secrets: inherit
