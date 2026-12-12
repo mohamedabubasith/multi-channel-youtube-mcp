@@ -1,10 +1,15 @@
-# Daily: an opencode agent reads YouTube's official API docs and policies, fixes what in
-# this repo is out of date, and opens a pull request. Then flow-check reviews it.
+# Daily, in order:
+#   1. sources: fetch YouTube's official API docs and policies (Google hosts only).
+#   2. audit: three read-only opencode agents at once, one per area (Data API, Analytics,
+#      policies), each comparing the repo with its pages and quoting the source.
+#   3. fix: findings whose quote is not really in the official page are dropped; only if
+#      something is left, a fix agent changes just those, and the tests verify it.
+#   4. open-pr, then flow-check reviews it and merges it only when it is marked important,
+#      safe for existing users and CI passes.
 #
-# Security: the agent job holds no write token and the agent has no internet, no shell
-# (bar git read commands) and cannot run code. Sources are fetched by sources.py from
-# Google's hosts only. Tests run in a step without the model key. Only a plain patch,
-# limited to allowed paths, crosses to the job that pushes; that job runs no repo code.
+# Security: no agent job holds a write token; agents have no internet, no shell beyond
+# read-only git and cannot run code. Tests run in steps without the model key. Only a plain
+# patch, limited to allowed paths, crosses to the job that pushes; that job runs no repo code.
 name: Docs watch
 on:
   schedule:
@@ -18,14 +23,13 @@ env:
   MODEL: opencode/big-pickle # a free opencode Zen model; works without a key
   OPENCODE_VERSION: 1.19.6
 jobs:
-  research:
+  sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      changed: ${{ steps.patch.outputs.changed }}
+      go: ${{ steps.open.outputs.go }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,35 +38,127 @@ jobs:
         id: open
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "count=$(gh pr list -R ${{ github.repository }} --label docs-watch --state open --json number -q length)" >> "$GITHUB_OUTPUT"
-      - if: steps.open.outputs.count == '0'
+        run: |
+          n=$(gh pr list -R ${{ github.repository }} --label docs-watch --state open --json number -q length)
+          echo "go=$([ "$n" = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.open.outputs.go == 'true'
         run: python3 .github/agents/sources.py .agent-sources
-      - if: steps.open.outputs.count == '0'
-        run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
-      - name: Agent reads the docs and edits the repo
-        if: steps.open.outputs.count == '0'
+      - if: steps.open.outputs.go == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: .agent-sources/
+          include-hidden-files: true
+
+  audit:
+    needs: sources
+    if: needs.sources.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - area: data-api
+            pages: data-api-revision-history quota-costs videos-insert
+          - area: analytics
+            pages: analytics-api-revision-history
+          - area: policy
+            pages: developer-policies api-terms-of-service required-minimum-functionality
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+          path: /tmp/sources
+      - name: Keep only this area's pages
+        run: |
+          mkdir -p .agent-sources .agent-out
+          for p in ${{ matrix.pages }}; do cp "/tmp/sources/$p.txt" .agent-sources/ 2>/dev/null || echo "missing $p"; done
+          ls .agent-sources
+      - run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
+      - name: Audit (read-only)
         env:
           OPENCODE_CONFIG: .github/agents/opencode.json
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
-          mkdir -p .agent-out
           rm -rf .opencode opencode.json opencode.jsonc
-          opencode run --pure --agent docs-watch -m "$MODEL" \
-            "Check this repo against today's YouTube docs and policies in .agent-sources/ and fix what is out of date. Write .agent-out/report.md." \
-            | tee .agent-out/log.txt
+          opencode run --pure --agent docs-audit -m "$MODEL" \
+            "Your area: ${{ matrix.area }}. Audit this repo against the YouTube pages in .agent-sources/ (only those). Write .agent-out/audit.json and .agent-out/audit.md." \
+            2>&1 | sed 's/\x1b\[[0-9;]*m//g' > .agent-out/audit-log.txt
+          tail -30 .agent-out/audit-log.txt
+          if [ -n "$(git status --porcelain)" ]; then git status --porcelain; echo "::error::The audit changed repo files."; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-${{ matrix.area }}
+          path: .agent-out/
+          include-hidden-files: true
+
+  fix:
+    needs: audit
+    if: always() && needs.audit.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      important: ${{ steps.gate.outputs.important }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+          path: .agent-sources
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: audit-*
+          path: /tmp/audits
+      - name: Merge the three audits; keep only findings whose quote is in the official page
+        id: gate
+        run: |
+          mkdir -p .agent-out
+          python3 - <<'EOF'
+          import glob, json
+          found = []
+          for p in sorted(glob.glob("/tmp/audits/*/audit.json")):
+              try:
+                  found += json.load(open(p)).get("findings", [])
+              except ValueError:
+                  print(f"::warning::{p} is not valid JSON; that area is skipped")
+          json.dump({"findings": found}, open(".agent-out/audit.json", "w"), indent=1)
+          EOF
+          python3 .github/agents/audit_gate.py .agent-out .agent-sources >> "$GITHUB_OUTPUT"
+          cat .agent-out/gate.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.gate.outputs.needs_change == 'true'
+        run: npm install -g opencode-ai@${{ env.OPENCODE_VERSION }}
+      - name: Fix only the checked findings
+        if: steps.gate.outputs.needs_change == 'true'
+        env:
+          OPENCODE_CONFIG: .github/agents/opencode.json
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          rm -rf .opencode opencode.json opencode.jsonc
+          opencode run --pure --agent docs-fix -m "$MODEL" \
+            "Fix the findings in .agent-out/audit.json whose status is outdated or policy-risk. Write .agent-out/report.md." \
+            2>&1 | sed 's/\x1b\[[0-9;]*m//g' > .agent-out/log.txt
+          tail -40 .agent-out/log.txt
       - uses: astral-sh/setup-uv@v6
-        if: steps.open.outputs.count == '0'
-      - name: Format the agent's edits, and keep its answer if it wrote no report
-        if: steps.open.outputs.count == '0'
+        if: steps.gate.outputs.needs_change == 'true'
+      - name: Format the edits; keep the agent's answer if it wrote no report
+        if: steps.gate.outputs.needs_change == 'true'
         run: |
           uv sync -q --group dev
           uv run black -q mcyt tests examples
           [ -s .agent-out/report.md ] || { echo "# Docs watch: changes from YouTube docs and policies"; echo; tail -60 .agent-out/log.txt; } > .agent-out/report.md
       - name: Keep only changes to allowed paths
         id: patch
-        if: steps.open.outputs.count == '0'
+        if: steps.gate.outputs.needs_change == 'true'
         run: |
-          git add -A -- . ':!.agent-out' ':!.agent-sources'
+          git add -A .
           git diff --cached --name-only > .agent-out/files.txt
           if [ ! -s .agent-out/files.txt ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           if grep -vE '^(mcyt/|tests/|docs/|examples/|README\.md|CHANGELOG\.md|TOOLS\.md|PRIVACY\.md|TERMS\.md)' .agent-out/files.txt; then
@@ -71,14 +167,14 @@ jobs:
           fi
           git diff --cached > .agent-out/change.patch
           echo "changed=true" >> "$GITHUB_OUTPUT"
-      - name: Tests, lint and format pass on the change
+      - name: Verify — tests, lint and format pass on the change
         if: steps.patch.outputs.changed == 'true'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           uv run black --check . && uv run ruff check . && uv run pytest -q
       - name: Summary
         if: always()
-        run: cat .agent-out/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No report." >> "$GITHUB_STEP_SUMMARY"
+        run: cat .agent-out/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No change needed." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -87,8 +183,8 @@ jobs:
           include-hidden-files: true
 
   open-pr:
-    needs: research
-    if: needs.research.outputs.changed == 'true'
+    needs: fix
+    if: always() && needs.fix.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -116,20 +212,24 @@ jobs:
           title=$(head -1 /tmp/agent/report.md 2>/dev/null | sed 's/^# *//')
           git commit -q -m "${title:-Docs watch: follow YouTube API and policy changes}"
           git push -q origin "$branch"
-          gh label create docs-watch --color 0E8A16 --description "Opened by the docs-watch agent" 2>/dev/null || true
-          { cat /tmp/agent/report.md 2>/dev/null; echo; echo "---"; echo "Opened by the docs-watch agent ($MODEL). flow-check reviews it next; a person merges."; } > /tmp/body.md
-          url=$(gh pr create --base main --head "$branch" --label docs-watch --title "${title:-Docs watch}" --body-file /tmp/body.md)
+          gh label create docs-watch --color 0E8A16 --description "Opened by the docs-watch agents" 2>/dev/null || true
+          gh label create important --color D93F0B --description "Docs watch: a high-importance YouTube change" 2>/dev/null || true
+          { cat /tmp/agent/report.md 2>/dev/null; echo; cat /tmp/agent/gate.md; echo; echo "---"; echo "Opened by the docs-watch agents ($MODEL). Flow check reviews it next and merges it only if it is marked important, safe and CI passes."; } > /tmp/body.md
+          labels=docs-watch; [ "${{ needs.fix.outputs.important }}" = true ] && labels=docs-watch,important
+          url=$(gh pr create --base main --head "$branch" --label "$labels" --title "${title:-Docs watch}" --body-file /tmp/body.md)
           echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
           # A pull request opened with this token starts no workflows by itself: start CI.
           gh workflow run ci.yml --ref "$branch"
 
   flow-check:
     needs: open-pr
+    if: always() && needs.open-pr.result == 'success'
     uses: ./.github/workflows/flow-check.yml
     with:
       pr: ${{ needs.open-pr.outputs.number }}
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
       issues: write
+      actions: read
     secrets: inherit
