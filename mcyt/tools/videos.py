@@ -63,8 +63,9 @@ async def yt_videos_list(
     detail: Detail = "brief",
 ) -> VideoPage:
     """List the channel's own uploads, newest first, including private, unlisted and scheduled videos, with views,
-    likes, comments, privacy and Shorts/long-form. Uses the uploads playlist (2 quota units per page), not search
-    (100 units). Filters apply to the page fetched; follow next_page_token for more."""
+    likes, comments, privacy and Shorts/long-form. Uses the uploads playlist (2 quota units per page); prefer this
+    over search.list (separate 100-calls/day bucket, 1 unit per call). Filters apply to the page fetched; follow
+    next_page_token for more."""
     acc = resolve(channel)
     limits = Runtime.settings.limits
     page = await call(
@@ -199,8 +200,10 @@ async def yt_video_update(
         if new is not None:
             st[key] = new
     paid = _flag(paid_product_placement, pp.get("hasPaidProductPlacement"))
-    if paid is not None:
-        pp["hasPaidProductPlacement"] = paid
+    if paid is None:
+        # YouTube no longer defaults this to false; preserve the old safe default when the video has no stored value.
+        paid = False
+    pp["hasPaidProductPlacement"] = paid
     if not pp:
         after.pop("paidProductPlacementDetails")
         before.pop("paidProductPlacementDetails", None)

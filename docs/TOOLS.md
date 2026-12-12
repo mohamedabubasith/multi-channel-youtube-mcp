@@ -323,7 +323,7 @@ Upload a video to one channel (resumable, with progress), with every required di
 
 ### `yt_videos_list` - List the channel's videos (read-only)
 
-List the channel's own uploads, newest first, including private, unlisted and scheduled videos, with views, likes, comments, privacy and Shorts/long-form. Uses the uploads playlist (2 quota units per page), not search (100 units). Filters apply to the page fetched; follow next_page_token for more.
+List the channel's own uploads, newest first, including private, unlisted and scheduled videos, with views, likes, comments, privacy and Shorts/long-form. Uses the uploads playlist (2 quota units per page); prefer this over search.list (separate 100-calls/day bucket, 1 unit per call). Filters apply to the page fetched; follow next_page_token for more.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -360,7 +360,7 @@ Ready-made YouTube Analytics reports for one channel over the last N days: total
 |---|---|---|---|
 | `channel` | string | required | Which channel: its alias from yt_accounts_list (e.g. 'main') or its channel id (UC...). |
 | `report` | overview/daily/top_videos/shorts_vs_long/traffic_sources/search_terms/geography/devices/demographics/retention/revenue | required | overview = totals; daily = per day; top_videos; shorts_vs_long (by content type); traffic_sources; search_terms (YouTube search queries); geography; devices; demographics (age/gender %); retention (needs video_id: audience kept along the video); revenue (needs `mcyt auth add <alias> --revenue`). |
-| `days` | integer | `28` | How many days back from yesterday (analytics lag ~2 days). |
+| `days` | integer | `28` | How many days back from yesterday (Analytics data is processed with a 48-72 hour delay; the API truncates the end date to the last fully processed day). |
 | `video_id` | string | `""` | Limit to one video (required for 'retention'). |
 
 ### `yt_channels_compare` - Compare channels (read-only)
@@ -370,7 +370,7 @@ Side-by-side totals for several of your channels over the same period: views, en
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `channels` | list of string | `[]` | Aliases to compare; empty = every channel. |
-| `days` | integer | `28` | How many days back from yesterday (analytics lag ~2 days). |
+| `days` | integer | `28` | How many days back from yesterday (Analytics data is processed with a 48-72 hour delay; the API truncates the end date to the last fully processed day). |
 
 ### `yt_reporting_fetch` - Read a bulk report (read-only)
 
@@ -399,11 +399,11 @@ Rank weekdays by the channel's average daily views and net subscribers over the 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `channel` | string | required | Which channel: its alias from yt_accounts_list (e.g. 'main') or its channel id (UC...). |
-| `days` | integer | `90` | How many days back from yesterday (analytics lag ~2 days). |
+| `days` | integer | `90` | How many days back from yesterday (Analytics data is processed with a 48-72 hour delay; the API truncates the end date to the last fully processed day). |
 
 ### `yt_ypp_progress` - Partner Program progress (read-only)
 
-How close a channel is to the YouTube Partner Program: subscribers, long-form watch hours in the last 365 days, Shorts views in the last 90 days and recent uploads, against both the full and the early (fan funding) tiers. Analytics include unlisted/private views, so treat the numbers as close estimates. ~3 Data API units.
+How close a channel is to the YouTube Partner Program: subscribers, long-form watch hours in the last 365 days, Shorts views in the last 90 days and recent uploads, against both the full and the early (fan funding) tiers. Uses Analytics API metrics (engagedViews for Shorts; estimatedMinutesWatched for watch hours) as close estimates; public view/watch-time metrics can include co-views while YPP eligibility is based on engaged/qualified metrics, so results may overstate progress when co-viewing is significant. ~3 Data API units.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

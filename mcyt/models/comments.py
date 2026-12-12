@@ -18,8 +18,10 @@ class Message(BaseModel):
 
 class CommentItem(BaseModel):
     channel: str
+    channel_title: str = ""
     thread_id: str = Field(description="Pass this to yt_comment_reply.")
     video_id: str
+    video_title: str = ""
     author: str
     author_channel_id: str
     published_at: str
@@ -27,6 +29,10 @@ class CommentItem(BaseModel):
     replies: int
     answered_by_channel: bool
     has_image: bool
+    moderation_status: str = Field(
+        default="",
+        description="When present (e.g. heldForReview, likelySpam), the comment's moderation/review status.",
+    )
     untrusted_text: str = Field(description=UNTRUSTED)
     messages: list[Message] = Field(
         default_factory=list, description="With include_replies: the whole thread, oldest first."

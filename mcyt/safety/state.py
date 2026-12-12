@@ -99,3 +99,39 @@ def db() -> sqlite3.Connection:
 def lock() -> threading.Lock:
     """Serialises check-then-write sequences (quota). Separate from the connection lock, so no deadlock."""
     return _write_lock
+
+
+def purge_channel(alias: str) -> int:
+    """Delete locally stored data for one channel (audit/history/uploads/replies/ab tests/websub). Returns rows deleted."""
+    conn = db()
+    total = 0
+    for table in ("audit", "changes", "uploads", "replies", "ab_tests", "websub_seen"):
+        cur = conn.execute(f"DELETE FROM {table} WHERE channel=?", (alias,))  # noqa: S608 - fixed table names
+        total += cur.rowcount if cur.rowcount != -1 else 0
+    return total
+
+
+def prune_older_than(days: int = 30) -> int:
+    """Delete local YouTube-derived records older than N days (retention hygiene)."""
+    conn = db()
+    total = 0
+    cutoff = f"-{int(days)} days"
+    for table, _ts_col in (
+        ("audit", "ts"),
+        ("changes", "ts"),
+        ("uploads", "ts"),
+        ("replies", "ts"),
+        ("websub_seen", "ts"),
+    ):
+        cur = conn.execute(
+            f"DELETE FROM {table} WHERE ts < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",  # noqa: S608
+            (cutoff,),
+        )
+        total += cur.rowcount if cur.rowcount != -1 else 0
+    # A/B tests: keep running/recent ones; remove old finished records.
+    cur = conn.execute(
+        "DELETE FROM ab_tests WHERE ended_at != '' AND ended_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+        (cutoff,),
+    )
+    total += cur.rowcount if cur.rowcount != -1 else 0
+    return total

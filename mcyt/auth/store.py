@@ -86,13 +86,50 @@ def add_account(acc: Account, token_json: str) -> None:
     _save_accounts(accounts)
 
 
-def remove_account(alias: str) -> bool:
+def revoke_token(token_json: str) -> None:
+    """Best-effort programmatic revocation with Google (per OAuth revocation)."""
+    import urllib.parse
+    import urllib.request
+
+    try:
+        data = json.loads(token_json)
+    except Exception:
+        return
+    token = data.get("refresh_token") or data.get("token")
+    if not token:
+        return
+    body = urllib.parse.urlencode({"token": token}).encode()
+    req = urllib.request.Request(
+        "https://oauth2.googleapis.com/revoke",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10):  # nosec - fixed Google revocation endpoint
+            pass
+    except Exception:
+        # Token may already be invalid/revoked; local deletion still proceeds.
+        return
+
+
+def remove_account(alias: str, *, revoke: bool = True) -> bool:
     accounts = load_accounts()
     if alias not in accounts:
         return False
+    token = load_token(alias)
+    if revoke and token:
+        revoke_token(token)
     del accounts[alias]
     _save_accounts(accounts)
     delete_token(alias)
+    try:
+        from ..safety.state import purge_channel
+
+        purge_channel(alias)
+    except Exception:
+        # Local auth removal should still succeed even if local DB cleanup fails.
+        pass
     return True
 
 

@@ -26,5 +26,6 @@ async def yt_accounts_list() -> AccountsList:
     return AccountsList(
         channels=out,
         how_to_add="Adding a channel needs a browser sign-in, so the person runs `mcyt auth add <alias>` in a "
-        "terminal (add --revenue for revenue reports). Removing: `mcyt auth remove <alias>`.",
+        "terminal (add --revenue for revenue reports). Removing/revoking local access and deleting locally stored "
+        "channel data: `mcyt auth remove <alias>`.",
     )
