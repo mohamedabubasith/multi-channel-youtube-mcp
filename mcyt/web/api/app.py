@@ -8,6 +8,7 @@ import inspect
 import logging
 import re
 import secrets
+import time
 import typing
 from pathlib import Path as FilePath
 from typing import Annotated, Any
@@ -73,7 +74,24 @@ def create_api(server, *, token: str, provider=None, public_url: str = "") -> Fa
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):
-        response = await call_next(request)
+        # File uploads: log the start too, so a body that never finishes arriving shows as a start with no end.
+        upload = request.method == "POST" and "/uploads" in request.url.path
+        if upload:
+            t0 = time.monotonic()
+            log.info(
+                "%s %s: start, %s bytes announced",
+                rid_of(request),
+                request.url.path,
+                request.headers.get("content-length", "unknown"),
+            )
+        try:
+            response = await call_next(request)
+        except BaseException as e:
+            if upload:
+                log.warning("%s: failed after %.1fs: %r", rid_of(request), time.monotonic() - t0, e)
+            raise
+        if upload:
+            log.info("%s: %s in %.1fs", rid_of(request), response.status_code, time.monotonic() - t0)
         response.headers["X-Request-Id"] = rid_of(request)
         return response
 

@@ -363,7 +363,7 @@ async def _upload(
     await notify.send(
         "video.uploaded",
         acc.alias,
-        f"Uploaded to {acc.title}: {title} ({privacy}{when})\n" f"https://www.youtube.com/watch?v={vid}",
+        f"Uploaded to {acc.title}: {title} ({privacy}{when})\nhttps://www.youtube.com/watch?v={vid}",
         {"video_id": vid, "title": title, "privacy": privacy, "publish_at": publish_at, "short": chk.will_be_short},
     )
     return UploadResult(
