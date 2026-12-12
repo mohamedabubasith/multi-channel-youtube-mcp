@@ -253,12 +253,14 @@ def test_upload_with_translation_and_caption_file(channel, clip, fake_api):
         "translation_language": "en",
         "translation_title": "English title",
         "translation_description": "English text",
+        "tags": "news, world,maps",
     }
     with TestClient(app) as api, clip.open("rb") as f:
         r = api.post("/api/channels/main/uploads/file", headers=AUTH, data=form, files={"video": ("c.mp4", f)})
         assert r.status_code == 200, r.text
         insert = next(q for q in fake_api.requests if "uploadType=resumable" in q["uri"])
         assert "localizations" in insert["uri"] and '"en": {"title": "English title"' in insert["body"]
+        assert '"tags": ["news", "world", "maps"]' in insert["body"]
         bad = api.post(
             "/api/channels/main/videos/TVID/captions",
             headers=AUTH,
