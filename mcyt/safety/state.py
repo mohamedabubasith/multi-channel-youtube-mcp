@@ -99,3 +99,13 @@ def db() -> sqlite3.Connection:
 def lock() -> threading.Lock:
     """Serialises check-then-write sequences (quota). Separate from the connection lock, so no deadlock."""
     return _write_lock
+
+
+def purge_channel(alias: str) -> int:
+    """Delete locally stored data for one channel (audit/history/uploads/replies/ab tests/websub). Returns rows deleted."""
+    conn = db()
+    total = 0
+    for table in ("audit", "changes", "uploads", "replies", "ab_tests", "websub_seen"):
+        cur = conn.execute(f"DELETE FROM {table} WHERE channel=?", (alias,))  # noqa: S608 - fixed table names
+        total += cur.rowcount if cur.rowcount != -1 else 0
+    return total

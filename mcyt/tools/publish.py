@@ -121,7 +121,7 @@ async def _check(
     blocked, warn = _metadata_problems(title, description, tags, privacy, publish_at)
     warn += pr.notes
     if pr.size_bytes > MAX_VIDEO_BYTES:
-        blocked.append("File is larger than YouTube's 256 GB limit.")
+        blocked.append("File is larger than YouTube's 256 GiB (about 275 GB) limit.")
     if pr.probed and not pr.video_codec:
         blocked.append("The file has no video stream.")
     if pr.probed and not pr.audio_codec:
@@ -330,7 +330,7 @@ async def _upload(
     if privacy != asked:
         warnings.append(
             f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
-            "audit can only upload private videos."
+            "audit can only upload private videos; channel settings can also cause this. Check YouTube Studio."
         )
     label = response.get("status", {}).get("containsSyntheticMedia")  # write answers echo it; videos.list never does
     log.info("%s: altered/synthetic label asked=%s, YouTube answered=%s", tag, synthetic_media, label)

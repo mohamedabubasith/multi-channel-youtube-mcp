@@ -111,3 +111,20 @@ def test_export_import_moves_logins(tmp_path, monkeypatch, channel):
     assert import_bundle(line) == ["main"]
     assert load_token("main") == '{"token": "x"}' and load_accounts()["main"].channel_id.startswith("UC")
     assert (tmp_path / "server" / "client_secret.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_auth_remove_keeps_the_google_login_unless_asked(monkeypatch):
+    """The server imports the laptop's login; revoking by default would sign it out too."""
+    import json
+
+    from mcyt.auth import store
+    from mcyt.safety.state import db
+
+    revoked = []
+    monkeypatch.setattr(store, "revoke_token", revoked.append)
+    for alias in ("a", "b"):
+        store.add_account(store.Account(alias=alias, channel_id="UC" + alias, title=alias), json.dumps({"token": "t"}))
+    db().execute("INSERT INTO websub_seen (video_id, channel) VALUES ('v1', 'a')")
+    assert store.remove_account("a") and revoked == []
+    assert db().execute("SELECT COUNT(*) FROM websub_seen WHERE channel='a'").fetchone()[0] == 0
+    assert store.remove_account("b", revoke=True) and len(revoked) == 1
