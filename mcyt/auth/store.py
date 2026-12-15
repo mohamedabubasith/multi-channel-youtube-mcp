@@ -113,7 +113,9 @@ def revoke_token(token_json: str) -> None:
         return
 
 
-def remove_account(alias: str, *, revoke: bool = True) -> bool:
+def remove_account(alias: str, *, revoke: bool = False) -> bool:
+    """Forget a channel here and delete its local data. revoke=True also cancels the login at Google, which signs
+    out every machine sharing it (`mcyt auth export`/`import` copies one login to the server)."""
     accounts = load_accounts()
     if alias not in accounts:
         return False

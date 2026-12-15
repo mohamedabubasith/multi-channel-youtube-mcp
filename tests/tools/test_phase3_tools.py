@@ -138,3 +138,26 @@ async def test_read_only_hides_the_publish_prompt(channel):
     async with Client(build_server(Settings(read_only=True))) as c:
         prompts = {p.name for p in (await c.list_prompts()).prompts}
     assert "publish_short" not in prompts and "weekly_review" in prompts
+
+
+async def test_ypp_counts_shorts_by_youtubes_lower_case_value(channel, fake_api):
+    """YouTube answers creatorContentType as `shorts` / `videoOnDemand` (checked against the real API, 2026-12-15)."""
+    fake_api(
+        mine(),
+        {"items": [{"statistics": {"subscriberCount": "63"}}]},
+        {
+            "columnHeaders": [{"name": "creatorContentType"}, {"name": "estimatedMinutesWatched"}],
+            "rows": [["shorts", 600], ["videoOnDemand", 120]],
+        },
+        {
+            "columnHeaders": [{"name": "creatorContentType"}, {"name": "engagedViews"}],
+            "rows": [["shorts", 3124], ["videoOnDemand", 77]],
+        },
+        {"items": []},
+    )
+    async with Client(_server()) as c:
+        r = await c.call_tool("yt_ypp_progress", {"channel": "main"})
+    assert not r.is_error, r.content[0].text
+    d = r.structured_content
+    assert d["shorts_views_90d"] == 3124
+    assert d["public_watch_hours_365d"] == 2.0  # long-form only

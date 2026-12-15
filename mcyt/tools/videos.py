@@ -204,10 +204,6 @@ async def yt_video_update(
         # YouTube no longer defaults this to false; preserve the old safe default when the video has no stored value.
         paid = False
     pp["hasPaidProductPlacement"] = paid
-    if not pp:
-        after.pop("paidProductPlacementDetails")
-        before.pop("paidProductPlacementDetails", None)
-        parts.remove("paidProductPlacementDetails")
     acc = resolve(channel)
     c = ch.plan(acc.alias, "videos", video_id, ",".join(parts), before, after)
     if apply:

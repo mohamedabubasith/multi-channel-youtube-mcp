@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Fix: `yt_ypp_progress` counted Shorts views as 0 and added Shorts to watch hours (YouTube answers `shorts`, not
+  `SHORTS`). It now counts engaged Shorts views, as YouTube does for YPP.
+- `mcyt auth remove` deletes the channel's local data too. `--revoke` also cancels the login at Google (off by
+  default: it would sign out a server that imported the same login).
+- `yt_video_update` always sends `hasPaidProductPlacement` (false when the video has none stored).
+- PRIVACY.md: Google Privacy Policy and security-settings links; deletion steps.
 - `yt_video_upload` reads the altered or synthetic content label from YouTube's answer (`videos.list` never returns
   it), logs it, and adds a warning when it differs from what was asked.
 - Uploads log every step with timings, and app log lines carry a timestamp.

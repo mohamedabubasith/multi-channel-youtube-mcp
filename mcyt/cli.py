@@ -55,9 +55,14 @@ def main() -> None:
     auth.add_parser("import", help="Read a line from `mcyt auth export` (stdin) and save those logins here")
     r = auth.add_parser(
         "remove",
-        help="Revoke this app's saved login for a channel and delete local stored data for it",
+        help="Forget a channel here: delete its saved login and its local data",
     )
     r.add_argument("alias")
+    r.add_argument(
+        "--revoke",
+        action="store_true",
+        help="Also cancel the login at Google. Signs out every machine that imported it (e.g. your server).",
+    )
 
     sub.add_parser("doctor", help="Check the setup")
     sub.add_parser("quota", help="Show today's quota use")
@@ -114,8 +119,8 @@ def _auth(args: argparse.Namespace) -> None:
     else:
         alias = validate_alias(args.alias)
         print(
-            f"Removed '{alias}' (revoked Google token when possible and deleted local stored data)."
-            if remove_account(alias)
+            f"Removed '{alias}' and its local data" + (" (login cancelled at Google)." if args.revoke else ".")
+            if remove_account(alias, revoke=args.revoke)
             else f"No channel named '{alias}'."
         )
 

@@ -329,8 +329,8 @@ async def _upload(
     warnings = list(chk.warnings)
     if privacy != asked:
         warnings.append(
-            f"Asked for '{asked}' but YouTube set '{privacy}'. This can happen because of channel/account settings or "
-            "other YouTube-side rules; check the video's privacy in YouTube Studio."
+            f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
+            "audit can only upload private videos; channel settings can also cause this. Check YouTube Studio."
         )
     label = response.get("status", {}).get("containsSyntheticMedia")  # write answers echo it; videos.list never does
     log.info("%s: altered/synthetic label asked=%s, YouTube answered=%s", tag, synthetic_media, label)

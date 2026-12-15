@@ -178,7 +178,7 @@ async def yt_analytics_report(
         cols.append("title")
         note = "Titles cost 1 Data API unit."
     if report == "shorts_vs_long":
-        note = "creatorContentType: SHORTS, VIDEO_ON_DEMAND (long-form), LIVE_STREAM, STORY. engagedViews excludes very short plays."
+        note = "creatorContentType: shorts, videoOnDemand (long-form), liveStream, story. engagedViews excludes very short plays."
     if report == "retention":
         note = "audienceWatchRatio = share of viewers still watching at that point (can exceed 1 with rewatches)."
     return Report(channel=acc.alias, report=report, start_date=start, end_date=end, columns=cols, rows=rows, note=note)
@@ -220,10 +220,10 @@ async def yt_ypp_progress(channel: Channel) -> YppProgress:
     subs = as_int((ch.get("items") or [{}])[0].get("statistics", {}).get("subscriberCount"))
     s365, e = _range(365)
     _, rows = await _query(channel, s365, e, "estimatedMinutesWatched", "creatorContentType")
-    hours = sum(r["estimatedMinutesWatched"] for r in rows if r.get("creatorContentType") not in ("SHORTS",)) / 60
+    hours = sum(r["estimatedMinutesWatched"] for r in rows if str(r.get("creatorContentType")).lower() != "shorts") / 60
     s90, _ = _range(90)
     _, rows90 = await _query(channel, s90, e, "engagedViews", "creatorContentType")
-    shorts = int(sum(r["engagedViews"] for r in rows90 if r.get("creatorContentType") == "SHORTS"))
+    shorts = int(sum(r["engagedViews"] for r in rows90 if str(r.get("creatorContentType")).lower() == "shorts"))
     page = await yt_videos_list(channel=channel, max_results=50)
     cutoff = (date.today() - timedelta(days=90)).isoformat()
     uploads = sum(1 for v in page.videos if v.published_at[:10] >= cutoff)
