@@ -109,4 +109,3 @@ def purge_channel(alias: str) -> int:
         cur = conn.execute(f"DELETE FROM {table} WHERE channel=?", (alias,))  # noqa: S608 - fixed table names
         total += cur.rowcount if cur.rowcount != -1 else 0
     return total
-
