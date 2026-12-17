@@ -23,6 +23,12 @@ ErrorCode = Literal[
     "internal",  # 500: a bug; the request_id is in the server log
 ]
 
+# Developer Policies III.E: derived scores may not be presented as YouTube data. Section III.L only allows extra
+# metrics for audited developers with an approved quota-extension request, which this client does not have.
+DERIVED_METRIC_NOTE = (
+    "These views/day, A/B winner and SEO score figures are this product's own calculations, not YouTube metrics."
+)
+
 STATUS: dict[str, int] = {
     "invalid_input": 400,
     "youtube_rejected": 400,

@@ -22,7 +22,7 @@ from ..auth.store import resolve
 from ..errors import YtError, from_http_error
 from ..media import fetch
 from ..media.probe import IMAGE_EXT, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, VIDEO_EXT, frame_hashes, probe, safe_path, sha256
-from ..models.publish import Check, ThumbResult, UploadResult, UploadStatus
+from ..models.publish import UPLOAD_CERTIFICATION, Check, ThumbResult, UploadResult, UploadStatus
 from ..safety import audit
 from ..safety.guards import check_upload, record_upload
 from ._registry import Channel, Runtime, tool
@@ -40,7 +40,7 @@ VideoUrl = Annotated[
 ]
 
 Title = Annotated[str, Field(min_length=1, max_length=100, description="Video title, 1-100 characters, no < or >.")]
-Description = Annotated[str, Field(max_length=5000, description="Description, up to 5000 characters.")]
+Description = Annotated[str, Field(max_length=5000, description="Description, up to 5000 bytes of UTF-8.")]
 Tags = Annotated[list[str], Field(description="Tags (keywords). All tags together must stay under 500 characters.")]
 Privacy = Annotated[
     Literal["private", "unlisted", "public"],
@@ -66,6 +66,9 @@ def _metadata_problems(
     blocked, warn = [], []
     if "<" in title or ">" in title or "<" in description or ">" in description:
         blocked.append("YouTube rejects '<' and '>' in titles and descriptions.")
+    desc_bytes = len(description.encode("utf-8"))
+    if desc_bytes > 5000:
+        blocked.append(f"Description is {desc_bytes} bytes; YouTube allows 5000 bytes.")
     tag_len = sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0)
     if tag_len > 500:
         blocked.append(f"Tags total {tag_len} characters; YouTube allows 500.")
@@ -206,14 +209,17 @@ async def yt_video_upload(
     ] = "",
     translation_title: Annotated[str, Field(max_length=100, description="Title in translation_language.")] = "",
     translation_description: Annotated[
-        str, Field(max_length=5000, description="Description in translation_language.")
+        str, Field(max_length=5000, description="Description in translation_language, up to 5000 bytes of UTF-8.")
     ] = "",
     ctx: Context = None,
 ) -> UploadResult:
     """Upload a video to one channel (resumable, with progress), with every required disclosure set explicitly:
     made for kids, altered/synthetic content and paid placement. Can schedule (privacy 'private' + publish_at), add a
     thumbnail and a playlist in the same call. Runs the same checks as yt_upload_preflight first and refuses
-    duplicates across all your channels and uploads over the channel's daily cap. Uses 1 of 100 daily uploads."""
+    duplicates across all your channels and uploads over the channel's daily cap. Uses 1 of 100 daily uploads.
+    Certification, required with the upload action: By clicking 'upload,' you certify that the content you are
+    uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at
+    https://www.youtube.com/t/terms. Please be sure not to violate others' copyright or privacy rights."""
     async with _source(file_path, video_url) as (path, trusted):
         return await _upload(
             channel,
@@ -264,6 +270,8 @@ async def _upload(
     t_lang, t_title, t_desc = translation
     if t_lang and not (default_language and t_title):
         raise YtError("translation_language needs default_language and translation_title.")
+    if t_lang and len(t_desc.encode("utf-8")) > 5000:
+        raise YtError("translation_description is over YouTube's 5000-byte limit.")
     t0 = time.monotonic()
     tag = f"upload {channel} {Path(file_path).name}"
     log.info("%s: start", tag)
@@ -329,8 +337,9 @@ async def _upload(
     warnings = list(chk.warnings)
     if privacy != asked:
         warnings.append(
-            f"Asked for '{asked}' but YouTube set '{privacy}'. Projects that have not passed YouTube's API "
-            "audit can only upload private videos; channel settings can also cause this. Check YouTube Studio."
+            f"Asked for '{asked}' but YouTube set '{privacy}'. YouTube can set a different privacy status "
+            "based on the creator account's settings (some uploads default to private). Check YouTube Studio "
+            "to change it."
         )
     label = response.get("status", {}).get("containsSyntheticMedia")  # write answers echo it; videos.list never does
     log.info("%s: altered/synthetic label asked=%s, YouTube answered=%s", tag, synthetic_media, label)
@@ -383,6 +392,7 @@ async def _upload(
         thumbnail_set=thumb,
         added_to_playlist=added,
         warnings=warnings,
+        certification_notice=UPLOAD_CERTIFICATION,
         next_step="YouTube is processing the video; check with yt_upload_status before relying on it.",
     )
 

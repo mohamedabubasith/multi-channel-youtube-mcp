@@ -133,7 +133,9 @@ async def yt_video_update(
     channel: Channel,
     video_id: Annotated[str, Field(description="Video to edit.")],
     title: Annotated[str, Field(max_length=100, description="New title. Empty = keep.")] = "",
-    description: Annotated[str, Field(max_length=5000, description="New description. Empty = keep.")] = "",
+    description: Annotated[
+        str, Field(max_length=5000, description="New description, up to 5000 bytes of UTF-8. Empty = keep.")
+    ] = "",
     tags: Annotated[
         list[str], Field(description="Tags to add (or the full new list with replace_tags).")
     ] = [],  # noqa: B006
@@ -161,6 +163,8 @@ async def yt_video_update(
     By default returns a PREVIEW (before/after diff and a change_id) without touching YouTube; apply it with
     yt_changes_apply, or pass apply=true. Every applied edit can be undone with yt_changes_undo.
     1 quota unit to preview, 50 to apply."""
+    if description and len(description.encode("utf-8")) > 5000:
+        raise YtError(f"Description is {len(description.encode('utf-8'))} bytes; YouTube allows 5000 bytes.")
     parts = ["snippet", "status", "paidProductPlacementDetails"]
     res = await call(
         channel, "videos.list", lambda s: s.videos().list(part=",".join(parts), id=video_id), Runtime.settings.limits

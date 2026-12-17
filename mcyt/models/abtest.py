@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Variant(BaseModel):
@@ -11,7 +11,9 @@ class Variant(BaseModel):
     thumbnail: str
     days_counted: int
     views: int
-    views_per_day: float
+    views_per_day: float = Field(
+        description="Our own views/day, calculated locally from Analytics views; not from YouTube."
+    )
 
 
 class AbTest(BaseModel):
@@ -23,7 +25,7 @@ class AbTest(BaseModel):
     showing: int
     next_switch: str
     variants: list[Variant]
-    winner: int
+    winner: int = Field(description="Our own choice from locally calculated views/day; not a YouTube ranking.")
     note: str
 
 
