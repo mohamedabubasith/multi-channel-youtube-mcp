@@ -29,9 +29,10 @@
   `{data, meta}`; errors are RFC 9457 problem details with `code`, `next_step` and `request_id`. OpenAPI 3.1 at
   `/openapi.json`, interactive docs at `/docs`. See docs/REST.md.
 - `MCYT_SERVE` chooses what the HTTP server exposes: `mcp` (default), `api` or `both`.
-- Uploads take a `video_url` (https, public addresses only, size cap `MCYT_MEDIA_MAX_MB`) or, over REST, a file in a
-  multipart form. The result reports the privacy YouTube actually set (unaudited projects are forced private), and a
-  dropped connection mid-upload is logged as a failed upload with a clear message.
+  - Uploads take a `video_url` (https, public addresses only, size cap `MCYT_MEDIA_MAX_MB`) or, over REST, a file in a
+    multipart form. The result reports the privacy YouTube actually set (unaudited projects were forced private at the
+    time; YouTube reversed that on 2026-11-02), and a dropped connection mid-upload is logged as a failed upload with a
+    clear message.
 - Code layout: result models in `mcyt/models/`, HTTP code in `mcyt/web/` (serve, oauth, websub, api). Code is
   formatted with Black (checked in CI).
 

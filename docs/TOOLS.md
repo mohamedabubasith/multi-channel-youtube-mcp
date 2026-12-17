@@ -236,7 +236,7 @@ Check a video file and its metadata without uploading or using quota: file type,
 | `title` | string | required | Video title, 1-100 characters, no < or >. |
 | `file_path` | string | `""` | Absolute path of the video file on the server. Give this or video_url. |
 | `video_url` | string | `""` | https URL of the video; the server downloads it first (public addresses only, size cap MCYT_MEDIA_MAX_MB). Give this or file_path. |
-| `description` | string | `""` | Description, up to 5000 characters. |
+| `description` | string | `""` | Description, up to 5000 bytes of UTF-8. |
 | `tags` | list of string | `[]` | Tags (keywords). All tags together must stay under 500 characters. |
 | `privacy` | private/unlisted/public | `"private"` | Who can see it. To schedule, use 'private' plus publish_at. |
 | `publish_at` | string | `""` | Schedule: ISO 8601 time in the future, e.g. 2026-12-24T09:00:00+05:30. Empty = no schedule. |
@@ -280,7 +280,7 @@ Edit a video's title, description, tags, category, privacy, schedule, disclosure
 | `channel` | string | required | Which channel: its alias from yt_accounts_list (e.g. 'main') or its channel id (UC...). |
 | `video_id` | string | required | Video to edit. |
 | `title` | string | `""` | New title. Empty = keep. |
-| `description` | string | `""` | New description. Empty = keep. |
+| `description` | string | `""` | New description, up to 5000 bytes of UTF-8. Empty = keep. |
 | `tags` | list of string | `[]` | Tags to add (or the full new list with replace_tags). |
 | `replace_tags` | boolean | `false` | Replace all tags with `tags` (an empty list clears them). |
 | `category_id` | string | `""` | New category id. Empty = keep. |
@@ -295,7 +295,7 @@ Edit a video's title, description, tags, category, privacy, schedule, disclosure
 
 ### `yt_video_upload` - Upload a video (writes)
 
-Upload a video to one channel (resumable, with progress), with every required disclosure set explicitly: made for kids, altered/synthetic content and paid placement. Can schedule (privacy 'private' + publish_at), add a thumbnail and a playlist in the same call. Runs the same checks as yt_upload_preflight first and refuses duplicates across all your channels and uploads over the channel's daily cap. Uses 1 of 100 daily uploads.
+Upload a video to one channel (resumable, with progress), with every required disclosure set explicitly: made for kids, altered/synthetic content and paid placement. Can schedule (privacy 'private' + publish_at), add a thumbnail and a playlist in the same call. Runs the same checks as yt_upload_preflight first and refuses duplicates across all your channels and uploads over the channel's daily cap. Uses 1 of 100 daily uploads. Certification, required with the upload action: By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at https://www.youtube.com/t/terms. Please be sure not to violate others' copyright or privacy rights.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -307,7 +307,7 @@ Upload a video to one channel (resumable, with progress), with every required di
 | `paid_product_placement` | boolean | required | Contains paid product placement, sponsorship or endorsement? Must be stated explicitly. |
 | `file_path` | string | `""` | Absolute path of the video file on the server. Give this or video_url. |
 | `video_url` | string | `""` | https URL of the video; the server downloads it first (public addresses only, size cap MCYT_MEDIA_MAX_MB). Give this or file_path. |
-| `description` | string | `""` | Description, up to 5000 characters. |
+| `description` | string | `""` | Description, up to 5000 bytes of UTF-8. |
 | `tags` | list of string | `[]` | Tags (keywords). All tags together must stay under 500 characters. |
 | `category_id` | string | `"22"` | Category id (22 People & Blogs, 27 Education, 24 Entertainment, 25 News & Politics, 26 Howto & Style). |
 | `default_language` | string | `""` | Language of title/description, BCP-47 like 'en' or 'ta'. |
@@ -319,7 +319,7 @@ Upload a video to one channel (resumable, with progress), with every required di
 | `allow_duplicate` | boolean | `false` | Upload even if the same video is already on one of your channels. |
 | `translation_language` | string | `""` | Add the title/description in a second language (BCP-47, e.g. 'en'). Needs default_language. |
 | `translation_title` | string | `""` | Title in translation_language. |
-| `translation_description` | string | `""` | Description in translation_language. |
+| `translation_description` | string | `""` | Description in translation_language, up to 5000 bytes of UTF-8. |
 
 ### `yt_videos_list` - List the channel's videos (read-only)
 
