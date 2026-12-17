@@ -201,12 +201,15 @@ jobs:
         if: steps.gate.outputs.needs_change == 'true'
         run: |
           git add -A .
+          # Edits outside the allowed paths (e.g. the agent touching AGENTS.md) are dropped, not fatal.
+          ALLOWED='^(mcyt/|tests/|docs/|examples/|README\.md|CHANGELOG\.md|TOOLS\.md|PRIVACY\.md|TERMS\.md)'
+          git diff --cached --name-only | grep -vE "$ALLOWED" > .agent-out/dropped.txt || true
+          if [ -s .agent-out/dropped.txt ]; then
+            echo "::warning::Dropped agent changes outside the allowed paths: $(tr '\n' ' ' < .agent-out/dropped.txt)"
+            xargs -d '\n' git reset -q -- < .agent-out/dropped.txt
+          fi
           git diff --cached --name-only > .agent-out/files.txt
           if [ ! -s .agent-out/files.txt ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if grep -vE '^(mcyt/|tests/|docs/|examples/|README\.md|CHANGELOG\.md|TOOLS\.md|PRIVACY\.md|TERMS\.md)' .agent-out/files.txt; then
-            echo "::error::The agent changed files outside the allowed paths (above). No pull request."
-            exit 1
-          fi
           git diff --cached > .agent-out/change.patch
           echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: Verify — tests, lint and format pass on the change
